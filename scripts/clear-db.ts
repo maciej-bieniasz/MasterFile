@@ -5,8 +5,9 @@ dotenv.config();
 
 async function main() {
   const url = process.env.DATABASE_URL ?? "file:prisma/dev.db";
+  const authToken = process.env.TURSO_AUTH_TOKEN;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const prisma = new PrismaClient({ adapter: new PrismaLibSql({ url }) } as any);
+  const prisma = new PrismaClient({ adapter: new PrismaLibSql({ url, ...(authToken ? { authToken } : {}) }) } as any);
 
   await prisma.pipelineOrder.deleteMany();
   await prisma.sale.deleteMany();

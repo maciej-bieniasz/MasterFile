@@ -5,8 +5,9 @@ import * as dotenv from "dotenv";
 dotenv.config();
 
 const url = process.env.DATABASE_URL ?? "file:prisma/dev.db";
+const authToken = process.env.TURSO_AUTH_TOKEN;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const prisma = new PrismaClient({ adapter: new PrismaLibSql({ url }) } as any);
+const prisma = new PrismaClient({ adapter: new PrismaLibSql({ url, ...(authToken ? { authToken } : {}) }) } as any);
 
 const EXCEL_PATH = process.argv[2] || "/Users/maciejbieniasz/Downloads/Claude Master File.xlsx";
 
