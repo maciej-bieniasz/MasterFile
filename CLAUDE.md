@@ -63,6 +63,7 @@ Nie kończ, jeśli coś nie przechodzi – napraw albo jasno opisz, co nie dzia�
 ## Lista zadań (ZADANIA.md) i praca w kilku terminalach
 
 - `ZADANIA.md` to wspólna lista zadań. Jedna sesja robi zmiany w kodzie, inne mogą tylko dopisywać zadania.
+- Plik jest lokalny, poza gitem (`.gitignore`): ta sama lista niezależnie od gałęzi; nie commituj go i nie dodawaj z powrotem do repozytorium.
 - Sesja dopisująca: nowe zadanie jako `- [ ] …` na końcu sekcji „Do zrobienia”; nie zmienia kodu, nie uruchamia serwera.
 - Sesja robiąca zmiany: bierze pierwsze zadanie, oznacza `[~]`, po zakończeniu `[x]` + data i przenosi do „Zrobione”.
 - Zawsze edytuj pojedyncze linie tego pliku (nigdy nie zapisuj go w całości) – druga sesja mogła coś dopisać.

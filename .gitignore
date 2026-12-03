@@ -49,3 +49,6 @@ next-env.d.ts
 /.data/
 *.xlsx
 /coverage/
+
+# Wspólna lista zadań terminali – lokalna, poza repozytorium (jedna wersja niezależnie od gałęzi)
+/ZADANIA.md
