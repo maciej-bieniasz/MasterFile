@@ -32,12 +32,13 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
   }
   const { db } = await getDb();
   // Kafelki innych modułów tylko z dostępem do nich.
-  const sees = { stones: can(user, "stones.read"), service: can(user, "service.read"), leads: can(user, "clients.read"), rates: can(user, "rates.read") };
+  const sees = { orders: can(user, "orders.read"), stones: can(user, "stones.read"), service: can(user, "service.read"), leads: can(user, "clients.read"), rates: can(user, "rates.read") };
   const today = todayIso();
   const open = notInArray(workshopOrders.status, ["done", "cancelled"]);
   // Pracownik z „własnymi zleceniami” widzi liczniki i spóźnienia tylko swoich zleceń.
   const owner = ordersOwnerFilter(user);
-  const mine = owner ? eq(workshopOrders.ownerId, owner) : undefined;
+  // Bez dostępu do zleceń (np. sam moduł kamieni) – żadnych danych zleceń, także tych, których jest opiekunem.
+  const mine = !sees.orders ? sql`false` : owner ? eq(workshopOrders.ownerId, owner) : undefined;
   const kinds = Object.keys(RATE_KINDS) as MarketRateKind[];
 
   const [[{ openOrders }], [{ overdue }], [{ toShip }], [{ inTransit }], [{ unpaid }], [{ tickets }], [{ newLeads }], blocked, rates, late] = await Promise.all([
@@ -54,7 +55,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
       .innerJoin(workshopOrders, eq(workshopOrders.id, orderStages.orderId))
       .where(and(eq(orderStages.status, "blocked"), isNull(workshopOrders.deletedAt), mine)),
     Promise.all(kinds.map((k) => latestRate(db, k))),
-    listOrders(db, { overdue: true, owner, showClient: seesClients(user), page: 1, pageSize: 500 }),
+    sees.orders ? listOrders(db, { overdue: true, owner, showClient: seesClients(user), page: 1, pageSize: 500 }) : { rows: [], total: 0 },
   ]);
   const finance = can(user, "finance.read");
   const month = Number(today.slice(5, 7));
@@ -65,10 +66,14 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
       <DeniedNotice show={denied} />
       <PageHeader title={`Dzień dobry${user.name ? `, ${user.name.split(" ")[0]}` : ""}`} description={formatDate(today)} />
       <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
-        <Link href="/zlecenia?widok=kanban"><Stat label="Zlecenia w toku" value={openOrders} /></Link>
-        <Link href="/zlecenia?opoznione=1"><Stat label="Po terminie" value={<span className={overdue ? "text-red-700" : ""}>{overdue}</span>} /></Link>
-        <Link href="/zlecenia?status=to_ship"><Stat label="Do wysłania" value={toShip} /></Link>
-        <Stat label="Etapy z problemem" value={<span className={blocked[0].n ? "text-red-700" : ""}>{blocked[0].n}</span>} />
+        {sees.orders && (
+          <>
+          <Link href="/zlecenia?widok=kanban"><Stat label="Zlecenia w toku" value={openOrders} /></Link>
+          <Link href="/zlecenia?opoznione=1"><Stat label="Po terminie" value={<span className={overdue ? "text-red-700" : ""}>{overdue}</span>} /></Link>
+          <Link href="/zlecenia?status=to_ship"><Stat label="Do wysłania" value={toShip} /></Link>
+          <Stat label="Etapy z problemem" value={<span className={blocked[0].n ? "text-red-700" : ""}>{blocked[0].n}</span>} />
+          </>
+        )}
         {sees.stones && <Link href="/kamienie?lokalizacja=in_transit"><Stat label="Kamienie w drodze" value={inTransit} /></Link>}
         {sees.service && <Link href="/serwis"><Stat label="Serwis otwarty" value={tickets} /></Link>}
         {sees.leads && <Link href="/leady?status=new"><Stat label="Nowe leady" value={newLeads} /></Link>}
@@ -82,6 +87,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
         </div>
       )}
       <div className="grid items-start gap-4 xl:grid-cols-[3fr_2fr]">
+        {sees.orders && (
         <Card title={`Zlecenia po terminie (${late.rows.length})`}>
           <DataTable
             maxHeight="26rem"
@@ -97,6 +103,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
             ]}
           />
         </Card>
+        )}
         {sees.rates && (
         <Card title="Kursy i ceny metali" actions={<Link href="/ustawienia/parametry" className="text-xs underline">szczegóły</Link>}>
           <DataTable

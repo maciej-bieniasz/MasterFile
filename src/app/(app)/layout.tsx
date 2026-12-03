@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/server/auth/dal";
-import { ROLE_LABELS } from "@/server/auth/policy";
-import { visibleNav } from "@/server/nav";
+import { ROLE_LABELS, seesDashboard } from "@/server/auth/policy";
+import { homePath, visibleNav } from "@/server/nav";
 import { logoutAction } from "@/app/login/actions";
 import { NavLinks } from "./nav-links";
 import { AppShell } from "./app-shell";
@@ -22,7 +22,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
       initialCollapsed={collapsed}
       admin={user.role === "admin"}
       brand={
-        <Link href="/" className="group block leading-none">
+        <Link href={homePath(user) ?? "/"} className="group block leading-none">
           <span className="block font-serif text-[22px] text-ink transition-colors group-hover:text-taupe-dark">Ekspert Diamentów</span>
           <span className="eyebrow mt-1.5 block">Master File</span>
         </Link>
@@ -30,6 +30,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
       nav={
         <NavLinks
           groups={groups}
+          dashboard={seesDashboard(user)}
           footer={
             <div className="mt-6 border-t border-line px-3 pt-4 text-xs text-stone-600">
               <div className="truncate font-semibold text-ink">{user.name ?? user.email}</div>

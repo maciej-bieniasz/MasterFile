@@ -183,7 +183,8 @@ export type OrderInput = {
   deadline: string | null;
   priority: string | null;
   purchaseType: string | null;
-  highPotential: boolean;
+  /** null = nie ustalono (np. zlecenie od osoby bez dostępu do klientów). */
+  highPotential: boolean | null;
   alloy: number | null;
   goldColor: string | null;
   designDescription: string | null;

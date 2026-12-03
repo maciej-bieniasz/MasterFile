@@ -1,5 +1,6 @@
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { ALL_STAFF_PERMISSIONS, DEFAULT_STAFF_PERMISSIONS, seesDashboard } from "./auth/policy";
+import { ALL_STAFF_PERMISSIONS, can, DASHBOARD_PERMISSIONS, DEFAULT_STAFF_PERMISSIONS, PERMISSIONS, seesDashboard } from "./auth/policy";
 import { homePath, NAV, visibleNav } from "./nav";
 
 const sections = (u: Parameters<typeof visibleNav>[0]) => visibleNav(u).map((g) => g.label);
@@ -46,5 +47,25 @@ describe("pulpit i strona startowa", () => {
     expect(homePath({ role: "admin", permissions: [] })).toBe("/");
     expect(seesDashboard({ role: "contractor", permissions: ALL_STAFF_PERMISSIONS })).toBe(false);
     expect(seesDashboard(null)).toBe(false);
+  });
+});
+
+describe("pulpit – strażnicy", () => {
+  it("każde uprawnienie albo daje pulpit, albo jest na jawnej liście wyjątków (nowe moduły nie znikną po cichu)", () => {
+    const NOT_DASHBOARD = ["orders.own", "orders.all", "orders.finance", "export"];
+    expect([...DASHBOARD_PERMISSIONS, ...NOT_DASHBOARD].sort()).toEqual(PERMISSIONS.map((p) => p.key).sort());
+  });
+
+  it("property: strona startowa to pulpit ⇔ seesDashboard; inaczej dostępna zakładka z menu albo null (bez pętli)", () => {
+    fc.assert(
+      fc.property(fc.subarray(PERMISSIONS.map((p) => p.key)), (permissions) => {
+        const u = { role: "staff" as const, permissions };
+        const home = homePath(u);
+        if (seesDashboard(u)) return home === "/";
+        if (home === null) return visibleNav(u).length === 0;
+        const item = NAV.flatMap((g) => g.items).find((i) => i.href === home);
+        return home !== "/" && !!item && can(u, item.perm);
+      }),
+    );
   });
 });

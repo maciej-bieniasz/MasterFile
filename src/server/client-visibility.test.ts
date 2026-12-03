@@ -115,6 +115,16 @@ describe("zlecenia: profil klienta (typ zakupu, opinia, wysoki potencjał)", () 
     const card = (await getOrder(h.db, id))!.o;
     expect([card.purchaseType, card.reviewStatus, card.highPotential]).toEqual([null, null, null]);
     expect((await getOrder(h.db, id, { client: true }))!.o.purchaseType).toBe("engagement");
+    // Wywołanie z pulpitu (zlecenia po terminie) bez showClient.
+    for (const r of (await listOrders(h.db, { overdue: true, page: 1, pageSize: 500 })).rows) expect([r.o.purchaseType, r.o.reviewStatus, r.o.highPotential]).toEqual([null, null, null]);
+  });
+
+  it("formularz zlecenia: typ zakupu i opinia tylko z uprawnieniem", async () => {
+    const no = await orderFormOptions(h.db, staffNoClients);
+    expect([no.purchaseType, no.reviewStatus]).toEqual([undefined, undefined]);
+    const yes = await orderFormOptions(h.db, staffWithClients);
+    expect(yes.purchaseType!.length).toBeGreaterThan(0);
+    expect(yes.reviewStatus!.length).toBeGreaterThan(0);
   });
 });
 

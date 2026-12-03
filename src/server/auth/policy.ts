@@ -103,7 +103,7 @@ export function seesClients(user: Subject | null | undefined): boolean {
 }
 
 /** Moduły, które dają pulpit (zlecenia i eksport – nie: pracownik „tylko zlecenia” widzi wyłącznie zakładkę zleceń). */
-const DASHBOARD_PERMISSIONS: readonly Permission[] = ["clients", "stones", "products", "appraisals", "service", "calculators", "finance"];
+export const DASHBOARD_PERMISSIONS: readonly Permission[] = ["clients", "stones", "products", "appraisals", "service", "calculators", "finance"];
 
 /** Pulpit: admin oraz pracownik z dostępem do co najmniej jednego modułu poza zleceniami. */
 export function seesDashboard(user: Subject | null | undefined): boolean {

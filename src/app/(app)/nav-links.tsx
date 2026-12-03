@@ -10,7 +10,8 @@ const ITEM = "block border-l-2 py-1.5 pl-3 pr-2 text-[13px] transition-colors";
 const ON = "border-ink font-semibold text-ink";
 const OFF = "border-transparent text-stone-600 hover:border-taupe hover:text-ink";
 
-export function NavLinks({ groups, footer }: { groups: Group[]; footer?: ReactNode }) {
+/** dashboard: pozycja „Pulpit” tylko dla osób z pulpitem (seesDashboard). */
+export function NavLinks({ groups, footer, dashboard = true }: { groups: Group[]; footer?: ReactNode; dashboard?: boolean }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
   const active = (href: string) => (href === "/" ? path === "/" : path === href || path.startsWith(`${href}/`));
@@ -24,9 +25,11 @@ export function NavLinks({ groups, footer }: { groups: Group[]; footer?: ReactNo
         {open ? "Zamknij menu" : "Menu"}
       </button>
       <nav className={`${open ? "block" : "hidden"} px-3 pb-4 md:block`}>
-        <Link href="/" onClick={() => setOpen(false)} className={`${ITEM} ${active("/") ? ON : OFF}`}>
-          Pulpit
-        </Link>
+        {dashboard && (
+          <Link href="/" onClick={() => setOpen(false)} className={`${ITEM} ${active("/") ? ON : OFF}`}>
+            Pulpit
+          </Link>
+        )}
         {groups.map((g) => (
           <div key={g.label} className="mt-5">
             <div className="eyebrow mb-1 px-3">{g.label}</div>

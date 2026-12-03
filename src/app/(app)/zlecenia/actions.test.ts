@@ -267,4 +267,11 @@ describe("klient zlecenia a dostęp do danych klientów", () => {
     const [o] = await db.select().from(workshopOrders).where(eq(workshopOrders.ownerId, other.id)).orderBy(desc(workshopOrders.createdAt)).limit(1);
     expect([o.purchaseType, o.reviewStatus, o.highPotential]).toEqual([null, null, null]);
   });
+
+  it("z dostępem do klientów odznaczenie „Wysoki potencjał” zapisuje false (checkbox nadal działa)", async () => {
+    await db.update(workshopOrders).set({ highPotential: true }).where(eq(workshopOrders.id, theirs));
+    session.user = admin;
+    expect((await a.saveOrderAction(theirs, {}, form({ designDescription: "admin" }))).ok).toBeTruthy();
+    expect((await db.select().from(workshopOrders).where(eq(workshopOrders.id, theirs)))[0].highPotential).toBe(false);
+  });
 });
