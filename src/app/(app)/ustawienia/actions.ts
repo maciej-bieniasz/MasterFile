@@ -6,7 +6,7 @@ import { getDb } from "@/db/client";
 import type { ActionResult } from "@/components/action-form";
 import { STONE_CATEGORIES } from "@/domain/pricing";
 import { todayIso } from "@/domain/workflow";
-import { addStageDef, createRuleSet, createUser, saveSettings, setSetting, updateStageDef, updateUser, upsertDictionaryEntry } from "@/server/admin";
+import { addStageDef, createRuleSet, createUser, saveSettings, setStaffPermissions, setSetting, updateStageDef, updateUser, upsertDictionaryEntry } from "@/server/admin";
 import { assertPermission } from "@/server/auth/dal";
 import { checkbox, formObject, optDate, optDecimal, optText, optUuid, parseForm, reqDecimal, reqText, runAction } from "@/server/forms";
 import { RATE_KINDS, setManualRate, syncNbpRates, type MarketRateKind } from "@/server/market/service";
@@ -162,6 +162,28 @@ export async function saveUserAction(id: string | null, _: ActionResult, fd: For
     const u = await createUser(db, actor.id, { email: p.data.email, name: p.data.name, role: p.data.role, contractorId: p.data.contractorId, permissions: p.data.permissions });
     revalidatePath("/ustawienia/uzytkownicy");
     return { ok: `Utworzono konto ${u.email}. Użytkownik loguje się linkiem e-mail${u.role !== "contractor" ? " albo kontem Google" : ""}.` };
+  });
+}
+
+/* ------------------------- Dostępy pracowników -------------------------- */
+
+const accessSchema = z.object({ users: z.array(z.uuid()).min(1).max(500) });
+
+/** Macierz dostępów: dla każdego pracownika z formularza (users[]) zaznaczone uprawnienia z pól `perm:<id>`. */
+export async function saveAccessAction(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  return runAction(async () => {
+    const actor = await assertPermission("users.manage");
+    const p = accessSchema.safeParse({ users: fd.getAll("users[]") });
+    if (!p.success) return { error: "Nieprawidłowa lista pracowników." };
+    const changes = [...new Set(p.data.users)].map((userId) => ({
+      userId,
+      permissions: fd.getAll(`perm:${userId}`).filter((v): v is string => typeof v === "string"),
+    }));
+    const { db } = await getDb();
+    const n = await setStaffPermissions(db, actor.id, changes);
+    revalidatePath("/ustawienia/dostepy");
+    revalidatePath("/ustawienia/uzytkownicy");
+    return { ok: n ? `Zapisano dostępy (zmienione konta: ${n}). Zmiana działa od razu.` : "Bez zmian." };
   });
 }
 

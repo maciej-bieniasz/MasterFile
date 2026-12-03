@@ -83,6 +83,11 @@ const GRANTS: Partial<Record<Action, Permission[]>> = {
   export: ["export"],
 };
 
+/** Uprawnienia pracownika, z których dowolne odblokowuje akcję (pusta lista – akcja tylko dla admina). */
+export function permissionsGranting(action: Action): Permission[] {
+  return GRANTS[action] ?? [];
+}
+
 export interface Subject {
   role: Role;
   permissions?: readonly string[] | null;

@@ -9,9 +9,9 @@ import { createClient, findDuplicates } from "./clients";
 import { setManualRate } from "./market/service";
 import { addCostLine, createOrder, getOrder, recalcOrder, updateStage } from "./orders";
 import { addStoneToPurchase, createPurchase, sellStone } from "./stones";
-import { createRuleSet, createUser, updateUser } from "./admin";
+import { createRuleSet, createUser, setStaffPermissions, updateUser } from "./admin";
 import { homePath, visibleNav } from "./nav";
-import { marginRuleSets } from "@/db/schema";
+import { auditLog, marginRuleSets } from "@/db/schema";
 
 let h: DbHandle;
 let userId: string;
@@ -223,6 +223,26 @@ describe("reguły marży", () => {
       createRuleSet(h.db, userId, { version: "test-zly", validFrom: "2026-12-02", note: null, rules: [{ category: "lab", caratFrom: null, caratTo: null, multiplier: "0" }] } as Parameters<typeof createRuleSet>[2]),
     ).rejects.toThrow();
     expect(await h.db.select().from(marginRuleSets)).toHaveLength(before);
+  });
+});
+
+describe("dostępy pracowników (macierz)", () => {
+  it("zapis: tylko znane klucze, historia tylko przy zmianie; konto spoza pracowników – błąd i nic się nie zapisuje", async () => {
+    const a = await createUser(h.db, userId, { email: "d1@test", name: null, role: "staff", contractorId: null });
+    const b = await createUser(h.db, userId, { email: "d2@test", name: null, role: "staff", contractorId: null, permissions: ["orders.own", "stones"] });
+    const adm = await createUser(h.db, userId, { email: "d3@test", name: null, role: "admin", contractorId: null });
+    const logs = async (id: string) => (await h.db.select().from(auditLog).where(eq(auditLog.entityId, id))).length;
+    const [la, lb] = [await logs(a.id), await logs(b.id)];
+    expect(await setStaffPermissions(h.db, userId, [
+      { userId: a.id, permissions: ["orders.own", "clients", "root", "clients"] },
+      { userId: b.id, permissions: ["orders.own", "stones"] },
+    ])).toBe(1);
+    const get = async (id: string) => (await h.db.select().from(users).where(eq(users.id, id)))[0].permissions;
+    expect(await get(a.id)).toEqual(["orders.own", "clients"]);
+    expect(await get(b.id)).toEqual(["orders.own", "stones"]);
+    expect([await logs(a.id), await logs(b.id)]).toEqual([la + 1, lb]);
+    await expect(setStaffPermissions(h.db, userId, [{ userId: a.id, permissions: ["finance"] }, { userId: adm.id, permissions: ["finance"] }])).rejects.toThrow(/pracownik/);
+    expect(await get(a.id)).toEqual(["orders.own", "clients"]);
   });
 });
 

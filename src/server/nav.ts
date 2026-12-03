@@ -49,6 +49,7 @@ export const NAV: NavGroup[] = [
       { href: "/ustawienia/marze", label: "Reguły marży", perm: "rates.read" },
       { href: "/ustawienia/ogolne", label: "Ustawienia", perm: "settings.write" },
       { href: "/ustawienia/uzytkownicy", label: "Użytkownicy", perm: "users.manage" },
+      { href: "/ustawienia/dostepy", label: "Dostępy pracowników", perm: "users.manage" },
       { href: "/import", label: "Import arkusza", perm: "import" },
       { href: "/audyt", label: "Historia zmian", perm: "audit.read" },
     ],

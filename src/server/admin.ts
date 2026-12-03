@@ -146,6 +146,26 @@ export async function createUser(
   return u;
 }
 
+/**
+ * Macierz dostępów: nowe uprawnienia wielu pracowników naraz (w jednej transakcji – wszystko albo nic).
+ * Tylko konta pracowników; nieznane klucze odrzucane; historia tylko przy faktycznej zmianie. Zwraca liczbę zmienionych kont.
+ */
+export async function setStaffPermissions(db: Db, actorId: string, changes: readonly { userId: string; permissions: readonly string[] }[]) {
+  return inTransaction(db, async (tx) => {
+    let changed = 0;
+    for (const c of changes) {
+      const [before] = await tx.select().from(users).where(eq(users.id, c.userId));
+      if (!before || before.role !== "staff") throw new Error("Dostępy można ustawiać tylko kontom pracowników.");
+      const permissions = parsePermissions(c.permissions);
+      if (permissions.length === before.permissions.length && permissions.every((p, i) => p === before.permissions[i])) continue;
+      await tx.update(users).set({ permissions, updatedAt: new Date() }).where(eq(users.id, c.userId));
+      await audit(tx, { userId: actorId, entityType: "user", entityId: c.userId, action: "update", diff: { permissions: [before.permissions, permissions] } });
+      changed++;
+    }
+    return changed;
+  });
+}
+
 export async function updateUser(
   db: Db,
   actorId: string,
