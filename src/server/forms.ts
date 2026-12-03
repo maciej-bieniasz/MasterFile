@@ -1,0 +1,75 @@
+import "server-only";
+import { z } from "zod";
+import type { ActionResult } from "@/components/action-form";
+import { ForbiddenError } from "./auth/dal";
+
+/** Pusty tekst → null. */
+export const optText = z
+  .union([z.string(), z.null(), z.undefined()])
+  .transform((v) => (typeof v === "string" && v.trim() !== "" ? v.trim() : null));
+
+export const reqText = (label: string) =>
+  z.string({ error: `${label}: pole wymagane` }).trim().min(1, `${label}: pole wymagane`);
+
+/** Liczba w zapisie polskim („1 234,56”) → string dziesiętny albo null. */
+export const optDecimal = z
+  .union([z.string(), z.null(), z.undefined()])
+  .transform((v, ctx) => {
+    if (v === null || v === undefined) return null;
+    const s = v.replace(/[\s ]/g, "").replace(",", ".");
+    if (s === "") return null;
+    if (!/^-?\d+(\.\d+)?$/.test(s)) {
+      ctx.addIssue({ code: "custom", message: `Niepoprawna liczba: „${v}”` });
+      return z.NEVER;
+    }
+    return s;
+  });
+
+export const reqDecimal = (label: string) =>
+  optDecimal.refine((v) => v !== null, `${label}: pole wymagane`).transform((v) => v as string);
+
+export const optDate = z
+  .union([z.string(), z.null(), z.undefined()])
+  .transform((v) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null));
+
+export const checkbox = z.union([z.string(), z.null(), z.undefined()]).transform((v) => v === "on" || v === "true");
+
+export const optUuid = z
+  .union([z.string(), z.null(), z.undefined()])
+  .transform((v) => (v && /^[0-9a-f-]{36}$/i.test(v) ? v : null));
+
+/** FormData → obiekt (pola wielokrotne jako tablice, gdy nazwa kończy się na []). */
+export function formObject(fd: FormData): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of fd.entries()) {
+    if (k.startsWith("$ACTION")) continue;
+    if (k.endsWith("[]")) {
+      const key = k.slice(0, -2);
+      const list = (out[key] as unknown[] | undefined) ?? [];
+      list.push(v);
+      out[key] = list;
+    } else out[k] = v;
+  }
+  return out;
+}
+
+export function parseForm<T extends z.ZodType>(schema: T, fd: FormData): { data: z.output<T> } | { error: string } {
+  const r = schema.safeParse(formObject(fd));
+  if (r.success) return { data: r.data };
+  return { error: r.error.issues.map((i) => i.message).join(" · ") };
+}
+
+/** Obsługa błędów w akcjach: uprawnienia i błędy domenowe → komunikat, redirect przepuszczany. */
+export async function runAction(fn: () => Promise<ActionResult | void>): Promise<ActionResult> {
+  try {
+    return (await fn()) ?? {};
+  } catch (e) {
+    if (e instanceof ForbiddenError) return { error: "Brak uprawnień do tej operacji." };
+    // redirect()/notFound() z Next.js rzucają wyjątki z polem digest: przepuszczamy je.
+    if (e && typeof e === "object" && "digest" in e) throw e;
+    const msg = e instanceof Error ? e.message : String(e);
+    if (/unique|duplicate/i.test(msg)) return { error: "Taki rekord już istnieje (duplikat unikalnego pola)." };
+    console.error(e);
+    return { error: msg };
+  }
+}

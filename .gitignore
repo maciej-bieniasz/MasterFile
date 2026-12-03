@@ -40,9 +40,12 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-/app/generated/prisma
+# dane lokalne (PGlite, MinIO)
+/.data/
+# pozwól commitować wzór konfiguracji
+!.env.example
 
-# SQLite database files
-*.db
-*.db-shm
-*.db-wal
+# Dane lokalne – baza PGlite z prawdziwymi danymi klientów, eksporty arkusza, raporty
+/.data/
+*.xlsx
+/coverage/

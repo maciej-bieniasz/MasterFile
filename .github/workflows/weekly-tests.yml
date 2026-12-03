@@ -1,0 +1,65 @@
+name: Cotygodniowe testy logiki danych
+
+on:
+  schedule:
+    - cron: "0 6 * * 1" # poniedziałek 06:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  id-token: write
+
+jobs:
+  add-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      DATABASE_URL: pglite://memory
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Pomiar pokrycia
+        run: npm run test:coverage || true
+      - name: Najsłabiej pokryte moduły logiki danych
+        run: |
+          node -e '
+            const s = require("./coverage/coverage-summary.json");
+            const rows = Object.entries(s)
+              .filter(([f]) => f !== "total" && /\/src\/(domain|server|lib)\//.test(f) && !/\.test\./.test(f))
+              .map(([f, v]) => ({ file: f.slice(f.indexOf("/src/") + 1), pct: v.lines.pct, lines: v.lines.total }))
+              .filter((r) => r.lines >= 10)
+              .sort((a, b) => a.pct - b.pct || b.lines - a.lines)
+              .slice(0, 10);
+            console.log(rows.map((r) => `- ${r.file}: ${r.pct}% linii (${r.lines} linii)`).join("\n"));
+          ' | tee weakest.md
+      - uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          # Zamiast klucza API można użyć subskrypcji: claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude_args: "--max-turns 60 --allowedTools Read,Write,Edit,Glob,Grep,Bash(npm:*),Bash(npx:*),Bash(git:*),Bash(gh:*),Bash(node:*),Bash(cat:*)"
+          prompt: |
+            Przeczytaj CLAUDE.md i przestrzegaj go.
+            Lista najsłabiej pokrytych testami modułów logiki danych jest w pliku weakest.md (przeczytaj go),
+            pełny raport pokrycia: coverage/coverage-summary.json.
+
+            Zadanie:
+            1. Wybierz 2–3 moduły z weakest.md o największym znaczeniu dla poprawności danych
+               (kwoty, wyceny, import, statusy, przeliczenia) i dopisz do nich testy:
+               przypadki brzegowe (null, puste, duplikaty, zaokrąglenia, strefy czasowe, duże wartości)
+               oraz testy property-based z fast-check tam, gdzie jest logika obliczeń.
+               Testy bazy: createDb("pglite://memory") + migrate(). Dane w testach zmyślone.
+            2. NIE zmieniaj kodu aplikacji poza plikami *.test.ts(x). Jeśli test ujawni błąd w kodzie,
+               oznacz go `it.fails(...)` z komentarzem „BŁĄD: …” i opisz w PR – nie poprawiaj kodu.
+               Nie obniżaj progów w vitest.config.mts (możesz je podnieść, jeśli pokrycie wzrosło).
+            3. Uruchom: npm run lint, npm run typecheck, npm run test:coverage – wszystko musi przejść.
+            4. Utwórz gałąź tests/weekly-<dzisiejsza data RRRR-MM-DD>, commit (bez weakest.md i coverage/)
+               i otwórz PR do main (gh pr create)
+               z opisem: które moduły, jakie przypadki, pokrycie przed/po, znalezione błędy.

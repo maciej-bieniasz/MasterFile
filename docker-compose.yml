@@ -1,0 +1,56 @@
+# Lokalnie:  cp .env.example .env  &&  docker compose up --build
+# Aplikacja: http://localhost:3000 · MinIO: http://localhost:9001 · Mailpit: http://localhost:8025
+name: master-file
+
+services:
+  app:
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://app:app@db:5432/app
+      S3_ENDPOINT: http://minio:9000
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+    ports: ["3000:3000"]
+    depends_on:
+      db: { condition: service_healthy }
+    mem_limit: 384m
+    restart: unless-stopped
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: app
+      POSTGRES_DB: app
+    # Ustawienia dla małej maszyny (e2-micro, 1 GB RAM).
+    command: >
+      postgres -c shared_buffers=64MB -c work_mem=4MB -c max_connections=20
+               -c effective_cache_size=256MB
+    volumes: [db-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d app"]
+      interval: 5s
+      retries: 10
+    mem_limit: 256m
+    restart: unless-stopped
+
+  # Tylko lokalnie: w chmurze pliki trafiają do Google Cloud Storage (zmienne S3_*).
+  minio:
+    image: minio/minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: minio
+      MINIO_ROOT_PASSWORD: minio-secret
+    ports: ["9000:9000", "9001:9001"]
+    volumes: [minio-data:/data]
+    profiles: [local]
+
+  mailpit:
+    image: axllent/mailpit
+    ports: ["8025:8025"]
+    profiles: [local]
+
+volumes:
+  db-data:
+  minio-data:

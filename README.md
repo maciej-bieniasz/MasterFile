@@ -1,36 +1,86 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Master File: aplikacja Ekspert Diamentów
 
-## Getting Started
+Aplikacja zastępująca arkusz „Diamond Appraiser Master File”. Dokumentacja:
 
-First, run the development server:
+- [docs/analiza-excela.md](docs/analiza-excela.md): jak działał arkusz, zależności, błędy
+- [docs/wymagania.md](docs/wymagania.md): wymagania funkcjonalne i niefunkcjonalne
+- [docs/architektura.md](docs/architektura.md): architektura, model danych, wdrożenie
+
+Docelowy adres: `master.ekspert-diamentow.pl` (po etapie wdrożenia). Teraz: tylko lokalnie.
+
+## Stan prac
+
+Wszystkie widoki z arkusza są przeniesione. Arkusz Google nie był modyfikowany.
+
+| Moduł | Ścieżka | Zastępuje zakładkę |
+|---|---|---|
+| Pulpit | `/` | – (zlecenia po terminie, liczniki, wynik miesiąca, kursy) |
+| Zlecenia pracowni (tabela + kanban, etapy, koszty, pliki, karta PDF) | `/zlecenia` | `pipeline` |
+| Klienci (deduplikacja, eksport RODO, anonimizacja) | `/klienci` | dane klientów rozproszone po zakładkach |
+| Leady | `/leady` | `sales pipeline` |
+| Zakupy kamieni, magazyn kamieni, dostawcy | `/zakupy`, `/kamienie`, `/dostawcy` | `sprzedaż 2025/2026`, `sejf`, `stan magazynowy` |
+| Biżuteria na sprzedaż (SKU, przeliczanie cen) | `/produkty` | `biżuteria na sprzedaż` |
+| Ekspertyzy (PDF) | `/ekspertyzy` | `ekspertyzy` |
+| Serwis, skup złota | `/serwis`, `/skup` | `zlecenia`, `skup złota` |
+| Kalkulatory: pierścionek, obrączki, ekspertyza, kamień, Catawiki, skup | `/kalkulatory` | zakładki kalkulatorów, `obrączki`, `catawiki` |
+| Finanse: P&L (automatyczny), koszty stałe, raport marż | `/finanse/*` | `P&L`, `marża` |
+| Ustawienia: parametry rynkowe (NBP), reguły marży, ogólne, użytkownicy, słowniki | `/ustawienia/*` | parametry z `wycena biżuterii - kalkulator` |
+| Portal podwykonawcy (tylko własne etapy, bez klientów i cen) | `/portal` | – |
+| Import arkusza, dziennik zmian | `/import`, `/audyt` | – |
+| Eksport XLSX/CSV | `/api/eksport/{klienci,zlecenia,zakupy,kamienie,produkty,pnl}` | – |
+
+Role: **admin** (wszystko), **pracownik** (bez finansów, ustawień, importu i audytu), **podwykonawca** (tylko portal).
+
+### Import danych z arkusza
+
+1. W Google Sheets: Plik → Pobierz → Microsoft Excel (.xlsx).
+2. Próba (nic nie zapisuje, pokazuje raport):
+   `npm run import -- ścieżka/do/pliku.xlsx --rok 2026`
+3. Zapis (jedna transakcja; ten sam plik nie przejdzie drugi raz):
+   `npm run import -- ścieżka/do/pliku.xlsx --rok 2026 --zapisz`
+4. To samo z interfejsu: `/import` (admin).
+
+Zakładki `tato`, `umowa zlecenie` i `subskrypcje` nie są w ogóle czytane. Zakładki z notatkami i kalkulatorami są pomijane. Raport wskazuje adresy komórek do ręcznej poprawki, na przykład formuły FILTER z Google bez wartości w eksporcie albo powtórzone SKU.
+
+## Uruchomienie lokalne bez Dockera
+
+Wymagany Node.js ≥ 20.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+cp .env.example .env.local   # domyślnie DATABASE_URL=pglite://.data/pglite
+npm run dev                  # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Baza (wbudowany PostgreSQL) zapisuje się w `.data/pglite`. Migracje, dane startowe i pobranie kursów z NBP wykonują się przy starcie.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Przydatne polecenia:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm test             # testy (obliczenia, baza w pamięci, akcje)
+npm run typecheck
+npm run lint
+npm run db:generate  # nowa migracja po zmianie src/db/schema.ts
+npm run db:migrate
+npm run db:seed
+npm run nbp:sync     # ręczne pobranie kursów i ceny złota
+```
 
-## Learn More
+## Uruchomienie w Dockerze (PostgreSQL)
 
-To learn more about Next.js, take a look at the following resources:
+Wymagany Docker Desktop lub OrbStack.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```bash
+cp .env.example .env
+docker compose --profile local up --build
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- aplikacja: http://localhost:3000
+- MinIO (pliki): http://localhost:9001
+- Mailpit (podgląd e-maili): http://localhost:8025
 
-## Deploy on Vercel
+Ten sam obraz działa na serwerze i w chmurze. Zmieniają się tylko zmienne środowiskowe (`DATABASE_URL`, `S3_*`, `APP_URL`…), zob. `.env.example`.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Uwaga
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Logowanie: Google (domeny z `AUTH_ALLOWED_DOMAINS`) albo link e-mail. Szybkie logowanie testowe (`AUTH_DEV_LOGIN=true`) działa tylko w `npm run dev`, w buildzie produkcyjnym jest zawsze wyłączone. Przed wystawieniem do internetu ustaw `APP_URL` z https (zob. `.env.example`).

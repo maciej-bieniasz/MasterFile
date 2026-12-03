@@ -1,0 +1,81 @@
+@import "tailwindcss";
+
+/*
+ * Identyfikacja wizualna zgodna z ekspert-diamentow.pl (motyw WordPress „Bijoux”):
+ *   tło #FAF6F0, karty białe, tekst #0F0B05, akcent taupe #9F9395, linie #E3DBD4,
+ *   nagłówki Sorts Mill Goudy, tekst Montserrat, etykiety wersalikami z rozstrzeleniem,
+ *   ostre narożniki (border-radius 0).
+ * Jeden, jasny schemat: tryb ciemny systemu nie przemalowuje aplikacji.
+ */
+:root {
+  color-scheme: light;
+}
+
+@theme inline {
+  --font-sans: var(--font-montserrat), "Helvetica Neue", Arial, sans-serif;
+  --font-serif: var(--font-goudy), Georgia, "Times New Roman", serif;
+}
+
+@theme {
+  --color-cream: #faf6f0;
+  --color-mist: #f6f4f2;
+  --color-line: #e3dbd4;
+  --color-taupe: #9f9395;
+  --color-taupe-dark: #7d7173;
+  --color-ink: #0f0b05;
+  /* Ciepła szarość pod kolor tekstu strony. */
+  --color-stone-900: #0f0b05;
+
+  /* Ostre narożniki jak na stronie (rounded-full zostaje dla kropek i awatarów). */
+  --radius-xs: 0;
+  --radius-sm: 0;
+  --radius-md: 0;
+  --radius-lg: 0;
+  --radius-xl: 0;
+  --radius-2xl: 0;
+}
+
+@layer base {
+  body {
+    background: var(--color-cream);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-serif);
+    font-weight: 400;
+    letter-spacing: 0;
+  }
+  a {
+    transition: color 0.2s;
+  }
+  input,
+  select,
+  textarea {
+    accent-color: var(--color-taupe);
+  }
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  button:focus-visible,
+  a:focus-visible {
+    outline: 2px solid var(--color-taupe);
+    outline-offset: 1px;
+  }
+  ::selection {
+    background: var(--color-line);
+  }
+}
+
+@layer components {
+  /* Etykieta w stylu strony: Montserrat 600, wersaliki, rozstrzelenie. */
+  .eyebrow {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--color-taupe-dark);
+  }
+}
