@@ -12,6 +12,7 @@ import type { BadgeColor } from "@/components/ui";
 import { listOrders } from "@/server/orders";
 import { todayIso } from "@/domain/workflow";
 import { ordersOwnerFilter } from "@/server/order-access";
+import { DeniedNotice } from "../denied-notice";
 
 export const metadata = { title: "Zlecenia pracowni" };
 
@@ -84,6 +85,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/zlecenia"
 
   return (
     <>
+      <DeniedNotice show={sp["brak-dostepu"]} />
       <PageHeader
         title="Zlecenia pracowni"
         actions={
@@ -233,14 +235,19 @@ export default async function OrdersPage({ searchParams }: PageProps<"/zlecenia"
                 defaultHidden: true,
                 render: (r) => (r.stage ? `${r.stage.label}${r.stage.contractor ? ` · ${r.stage.contractor}` : ""}` : "–"),
               },
-              { key: "typ", label: "Typ zakupu", defaultHidden: true, render: (r) => labelOf(purchaseTypes, r.o.purchaseType) },
-              { key: "hp", label: "Wysoki potencjał", defaultHidden: true, render: (r) => (r.o.highPotential ? "tak" : r.o.highPotential === false ? "nie" : "–") },
+              // Profil klienta (typ zakupu, potencjał, opinia) – tylko z „Klienci i leady”; kolumny ukryte domyślnie i tak trafiają do przeglądarki.
+              ...(seesClients(user)
+                ? [
+                    { key: "typ", label: "Typ zakupu", defaultHidden: true, render: (r: (typeof rows)[number]) => labelOf(purchaseTypes, r.o.purchaseType) },
+                    { key: "hp", label: "Wysoki potencjał", defaultHidden: true, render: (r: (typeof rows)[number]) => (r.o.highPotential ? "tak" : r.o.highPotential === false ? "nie" : "–") },
+                  ]
+                : []),
               { key: "kmc", label: "Kamień centralny ct", align: "right", defaultHidden: true, render: (r) => (r.o.mainStoneCarat ? formatNum(r.o.mainStoneCarat) : "–") },
               { key: "kbc", label: "Kamienie boczne ct", align: "right", defaultHidden: true, render: (r) => (r.o.sideStonesCarat ? formatNum(r.o.sideStonesCarat) : "–") },
               { key: "mo", label: "Masa odlewu (g)", align: "right", defaultHidden: true, render: (r) => (r.o.castingGrams ? formatNum(r.o.castingGrams) : "–") },
               { key: "mg", label: "Masa gotowa (g)", align: "right", defaultHidden: true, render: (r) => (r.o.finishedGrams ? formatNum(r.o.finishedGrams) : "–") },
               { key: "zr", label: "Zrealizowano", defaultHidden: true, render: (r) => formatDate(r.o.completedAt) },
-              { key: "opn", label: "Opinia", defaultHidden: true, render: (r) => labelOf(reviewStatuses, r.o.reviewStatus) },
+              ...(seesClients(user) ? [{ key: "opn", label: "Opinia", defaultHidden: true, render: (r: (typeof rows)[number]) => labelOf(reviewStatuses, r.o.reviewStatus) }] : []),
               ...(money
                 ? [
                     { key: "r", label: "Przychód netto", align: "right" as const, defaultHidden: true, render: (r: Row) => formatPln(r.o.revenueNet) },

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { and, count, eq, inArray, isNull, lt, notInArray, sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { leads, orderStages, serviceTickets, stonePurchases, stones, workshopOrders } from "@/db/schema";
@@ -7,7 +8,9 @@ import { todayIso } from "@/domain/workflow";
 import { formatDate, formatNum, formatPln } from "@/lib/format";
 import { ORDER_STATUS } from "@/lib/labels";
 import { requireUser } from "@/server/auth/dal";
-import { can, seesClients } from "@/server/auth/policy";
+import { can, seesClients, seesDashboard } from "@/server/auth/policy";
+import { homePath } from "@/server/nav";
+import { DeniedNotice } from "./denied-notice";
 import { pnl } from "@/server/finance";
 import { latestRate, RATE_KINDS, type MarketRateKind } from "@/server/market/service";
 import { listOrders } from "@/server/orders";
@@ -16,7 +19,20 @@ import { ordersOwnerFilter } from "@/server/order-access";
 export default async function Dashboard({ searchParams }: PageProps<"/">) {
   const user = await requireUser();
   const denied = (await searchParams)["brak-dostepu"];
+  // Pracownik „tylko zlecenia” nie ma pulpitu: start (i komunikat o braku dostępu) w jego pierwszej zakładce.
+  if (!seesDashboard(user)) {
+    const home = homePath(user);
+    if (home) redirect(denied ? `${home}?brak-dostepu=${encodeURIComponent(String(denied))}` : home);
+    return (
+      <>
+        <DeniedNotice show={denied} />
+        <PageHeader title="Brak dostępnych sekcji" description="Twoje konto nie ma jeszcze żadnych uprawnień. Poproś administratora o ich nadanie." />
+      </>
+    );
+  }
   const { db } = await getDb();
+  // Kafelki innych modułów tylko z dostępem do nich.
+  const sees = { stones: can(user, "stones.read"), service: can(user, "service.read"), leads: can(user, "clients.read"), rates: can(user, "rates.read") };
   const today = todayIso();
   const open = notInArray(workshopOrders.status, ["done", "cancelled"]);
   // Pracownik z „własnymi zleceniami” widzi liczniki i spóźnienia tylko swoich zleceń.
@@ -46,20 +62,16 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
 
   return (
     <>
-      {denied && (
-        <p role="alert" className="mb-4 rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-          Nie masz dostępu do tej sekcji. Jeśli jest Ci potrzebna, poproś administratora o zmianę roli.
-        </p>
-      )}
+      <DeniedNotice show={denied} />
       <PageHeader title={`Dzień dobry${user.name ? `, ${user.name.split(" ")[0]}` : ""}`} description={formatDate(today)} />
       <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
         <Link href="/zlecenia?widok=kanban"><Stat label="Zlecenia w toku" value={openOrders} /></Link>
         <Link href="/zlecenia?opoznione=1"><Stat label="Po terminie" value={<span className={overdue ? "text-red-700" : ""}>{overdue}</span>} /></Link>
         <Link href="/zlecenia?status=to_ship"><Stat label="Do wysłania" value={toShip} /></Link>
         <Stat label="Etapy z problemem" value={<span className={blocked[0].n ? "text-red-700" : ""}>{blocked[0].n}</span>} />
-        <Link href="/kamienie?lokalizacja=in_transit"><Stat label="Kamienie w drodze" value={inTransit} /></Link>
-        <Link href="/serwis"><Stat label="Serwis otwarty" value={tickets} /></Link>
-        <Link href="/leady?status=new"><Stat label="Nowe leady" value={newLeads} /></Link>
+        {sees.stones && <Link href="/kamienie?lokalizacja=in_transit"><Stat label="Kamienie w drodze" value={inTransit} /></Link>}
+        {sees.service && <Link href="/serwis"><Stat label="Serwis otwarty" value={tickets} /></Link>}
+        {sees.leads && <Link href="/leady?status=new"><Stat label="Nowe leady" value={newLeads} /></Link>}
       </div>
       {pl && (
         <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -85,6 +97,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
             ]}
           />
         </Card>
+        {sees.rates && (
         <Card title="Kursy i ceny metali" actions={<Link href="/ustawienia/parametry" className="text-xs underline">szczegóły</Link>}>
           <DataTable
             maxHeight="26rem"
@@ -96,6 +109,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
             ]}
           />
         </Card>
+        )}
       </div>
     </>
   );

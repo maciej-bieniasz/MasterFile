@@ -26,6 +26,7 @@ import {
   softDeleteOrder,
   updateOrder,
   updateStage,
+  CLIENT_PROFILE_FIELDS,
 } from "@/server/orders";
 import { audit } from "@/server/audit";
 import { dictionaryOptions } from "@/server/common";
@@ -145,7 +146,8 @@ export async function saveOrderAction(id: string | null, _: ActionResult, fd: Fo
     const finance = can(user, "orders.finance");
     const input: Partial<ReturnType<typeof toInput>> = toInput(p.data, finance);
     // Bez dostępu do danych klientów pole „Klient” nie jest wyświetlane – nie zmieniamy klienta zlecenia.
-    if (!seesClients(user)) delete input.clientId;
+    // To samo dotyczy profilu klienta w zleceniu (typ zakupu, opinia, wysoki potencjał).
+    if (!seesClients(user)) for (const k of ["clientId", ...CLIENT_PROFILE_FIELDS] as const) delete input[k];
     const { db } = await getDb();
     const [current] = id ? await db.select({ ownerId: workshopOrders.ownerId }).from(workshopOrders).where(eq(workshopOrders.id, id)) : [];
     if (id) await assertOrderAccess(db, user, id);

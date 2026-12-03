@@ -15,6 +15,7 @@ import { getProduct, sellProduct } from "./products";
 import { recentQuotes } from "./quotes";
 import { getAppraisal, getTicket, listAppraisals, listBuybacks, listTickets, saveAppraisal, saveTicket } from "./services";
 import { getStone, sellStone } from "./stones";
+import { getOrder, listOrders } from "./orders";
 import { persistSnapshot, setManualRate } from "./market/service";
 
 let h: DbHandle;
@@ -37,7 +38,7 @@ beforeAll(async () => {
   for (const [kind, value] of [["FX_USD", "4.1"], ["FX_EUR", "4.3"], ["XAU_999_PLN_G", "500"]] as const) await setManualRate(h.db, { kind, date: "2026-01-01", value });
   const snap = await persistSnapshot(h.db);
   await h.db.insert(quotes).values({ kind: "ring", clientId, inputs: {}, result: {}, createdBy: u.id, snapshotId: snap.id });
-  await h.db.insert(workshopOrders).values({ number: "PR-2026-0001", clientId, orderDate: "2026-01-05" });
+  await h.db.insert(workshopOrders).values({ number: "PR-2026-0001", clientId, orderDate: "2026-01-05", purchaseType: "engagement", reviewStatus: "done", highPotential: true });
 }, 60_000);
 afterAll(async () => h?.close());
 
@@ -101,6 +102,19 @@ describe("dane klienta poza zleceniami", () => {
   it("formularz zlecenia: lista klientów tylko z uprawnieniem", async () => {
     expect((await orderFormOptions(h.db, staffNoClients)).clients).toBeUndefined();
     expect((await orderFormOptions(h.db, { role: "admin" })).clients!.length).toBeGreaterThan(0);
+  });
+});
+
+describe("zlecenia: profil klienta (typ zakupu, opinia, wysoki potencjał)", () => {
+  it("domyślnie ukryty w liście i karcie, jawnie widoczny", async () => {
+    const hidden = (await listOrders(h.db, { page: 1 })).rows[0].o;
+    expect([hidden.purchaseType, hidden.reviewStatus, hidden.highPotential]).toEqual([null, null, null]);
+    const shown = (await listOrders(h.db, { page: 1, showClient: true })).rows[0].o;
+    expect([shown.purchaseType, shown.reviewStatus, shown.highPotential]).toEqual(["engagement", "done", true]);
+    const id = shown.id;
+    const card = (await getOrder(h.db, id))!.o;
+    expect([card.purchaseType, card.reviewStatus, card.highPotential]).toEqual([null, null, null]);
+    expect((await getOrder(h.db, id, { client: true }))!.o.purchaseType).toBe("engagement");
   });
 });
 

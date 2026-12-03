@@ -23,7 +23,7 @@ vi.mock("@/server/auth/dal", async () => {
 });
 process.env.DATABASE_URL = "pglite://memory";
 
-const { eq } = await import("drizzle-orm");
+const { desc, eq } = await import("drizzle-orm");
 const { getDb } = await import("@/db/client");
 const { seed } = await import("@/db/seed");
 const { costLines, orderStages, stones, users, workshopOrders } = await import("@/db/schema");
@@ -250,5 +250,21 @@ describe("klient zlecenia a dostęp do danych klientów", () => {
     session.user = admin;
     expect((await a.saveOrderAction(o.id, {}, form({ clientId: c2.id }))).ok).toBeTruthy();
     expect((await db.select().from(workshopOrders).where(eq(workshopOrders.id, o.id)))[0].clientId).toBe(c2.id);
+  });
+
+  it("pracownik bez „Klienci i leady”: typ zakupu, opinia i wysoki potencjał bez zmian (także podrobione pola)", async () => {
+    await db.update(workshopOrders).set({ purchaseType: "gift_milestone", reviewStatus: "request_1", highPotential: true }).where(eq(workshopOrders.id, theirs));
+    session.user = other;
+    const r = await a.saveOrderAction(theirs, {}, form({ designDescription: "zmiana projektu", purchaseType: "engagement", reviewStatus: "done" }));
+    expect(r.ok).toBeTruthy();
+    const [o] = await db.select().from(workshopOrders).where(eq(workshopOrders.id, theirs));
+    expect([o.purchaseType, o.reviewStatus, o.highPotential, o.designDescription]).toEqual(["gift_milestone", "request_1", true, "zmiana projektu"]);
+  });
+
+  it("nowe zlecenie od pracownika bez dostępu do klientów: bez typu zakupu, opinii i potencjału", async () => {
+    session.user = other;
+    await expect(a.saveOrderAction(null, {}, form({ purchaseType: "engagement", reviewStatus: "done", highPotential: "on" }))).rejects.toThrow("NEXT_REDIRECT");
+    const [o] = await db.select().from(workshopOrders).where(eq(workshopOrders.ownerId, other.id)).orderBy(desc(workshopOrders.createdAt)).limit(1);
+    expect([o.purchaseType, o.reviewStatus, o.highPotential]).toEqual([null, null, null]);
   });
 });

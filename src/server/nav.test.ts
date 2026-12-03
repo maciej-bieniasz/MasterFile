@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ALL_STAFF_PERMISSIONS, DEFAULT_STAFF_PERMISSIONS } from "./auth/policy";
-import { NAV, visibleNav } from "./nav";
+import { ALL_STAFF_PERMISSIONS, DEFAULT_STAFF_PERMISSIONS, seesDashboard } from "./auth/policy";
+import { homePath, NAV, visibleNav } from "./nav";
 
 const sections = (u: Parameters<typeof visibleNav>[0]) => visibleNav(u).map((g) => g.label);
 
@@ -21,5 +21,30 @@ describe("menu boczne", () => {
     expect(sections({ role: "staff", permissions: ALL_STAFF_PERMISSIONS })).toEqual(["Sprzedaż i produkcja", "Kamienie", "Usługi", "Kalkulatory", "Administracja"]);
     expect(sections({ role: "admin", permissions: [] })).toEqual(NAV.map((g) => g.label));
     expect(sections({ role: "staff", permissions: [] })).toEqual([]);
+  });
+});
+
+describe("pulpit i strona startowa", () => {
+  it("pracownik z samymi zleceniami (także „wszystkie” i „kwoty”): bez pulpitu, start w zleceniach", () => {
+    for (const permissions of [DEFAULT_STAFF_PERMISSIONS, ["orders.all"], ["orders.own", "orders.finance"], ["orders.all", "orders.finance"]]) {
+      const u = { role: "staff" as const, permissions };
+      expect(seesDashboard(u)).toBe(false);
+      expect(homePath(u)).toBe("/zlecenia");
+    }
+  });
+  it("eksport nie daje pulpitu; bez dostępu do zleceń i pulpitu – brak strony startowej", () => {
+    expect(seesDashboard({ role: "staff", permissions: ["orders.own", "export"] })).toBe(false);
+    expect(homePath({ role: "staff", permissions: ["orders.finance"] })).toBeNull();
+    expect(homePath({ role: "staff", permissions: [] })).toBeNull();
+    expect(homePath({ role: "staff", permissions: null })).toBeNull();
+  });
+  it("pracownik z innym modułem, obecni pracownicy i admin: pulpit", () => {
+    for (const perm of ["clients", "stones", "products", "appraisals", "service", "calculators", "finance"]) {
+      expect(seesDashboard({ role: "staff", permissions: ["orders.own", perm] })).toBe(true);
+    }
+    expect(homePath({ role: "staff", permissions: ALL_STAFF_PERMISSIONS })).toBe("/");
+    expect(homePath({ role: "admin", permissions: [] })).toBe("/");
+    expect(seesDashboard({ role: "contractor", permissions: ALL_STAFF_PERMISSIONS })).toBe(false);
+    expect(seesDashboard(null)).toBe(false);
   });
 });

@@ -4,7 +4,7 @@ import type { OrderFormOptions } from "@/app/(app)/zlecenia/order-fields";
 import { clientOptions } from "./clients";
 import { dictionaryOptions } from "./common";
 import { ownerOptions } from "./order-access";
-import { seesAllOrders, type Subject } from "./auth/policy";
+import { seesAllOrders, seesClients, type Subject } from "./auth/policy";
 
 /** Opcje formularza zlecenia: klienci tylko z „Klienci i leady”, opiekunowie tylko przy „Zlecenia – wszystkie”. */
 export async function orderFormOptions(db: Db, user: Subject, opts: { currentOwnerId?: string | null } = {}): Promise<OrderFormOptions> {
@@ -16,5 +16,7 @@ export async function orderFormOptions(db: Db, user: Subject, opts: { currentOwn
     dictionaryOptions(db, "review_status"),
     seesAllOrders(user) ? ownerOptions(db, opts.currentOwnerId) : undefined,
   ]);
-  return { clients, priority, purchaseType, goldColor, reviewStatus, owners };
+  // Typ zakupu i opinia opisują klienta: tylko z „Klienci i leady” (bez nich pola znikają z formularza).
+  const profile = seesClients(user);
+  return { clients, priority, purchaseType: profile ? purchaseType : undefined, goldColor, reviewStatus: profile ? reviewStatus : undefined, owners };
 }

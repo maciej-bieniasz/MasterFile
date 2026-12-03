@@ -1,4 +1,4 @@
-import { can, seesAllOrders, type Action, type Subject } from "./auth/policy";
+import { can, seesAllOrders, seesDashboard, type Action, type Subject } from "./auth/policy";
 
 /** allOrders: pozycja tylko dla osób widzących wszystkie zlecenia (np. Podwykonawcy – zbiorczy widok prac). */
 type NavGroup = { label: string; items: { href: string; label: string; perm: Action; allOrders?: boolean }[] };
@@ -54,6 +54,12 @@ export const NAV: NavGroup[] = [
     ],
   },
 ];
+
+/** Strona startowa: pulpit albo pierwsza dostępna zakładka; null – brak jakiejkolwiek (komunikat na „/”). */
+export function homePath(user: Subject): string | null {
+  if (seesDashboard(user)) return "/";
+  return visibleNav(user)[0]?.items[0]?.href ?? null;
+}
 
 /** Menu boczne: tylko pozycje, do których użytkownik ma dostęp; puste sekcje znikają. */
 export function visibleNav(user: Subject) {

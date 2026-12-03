@@ -102,6 +102,16 @@ export function seesClients(user: Subject | null | undefined): boolean {
   return can(user, "clients.read");
 }
 
+/** Moduły, które dają pulpit (zlecenia i eksport – nie: pracownik „tylko zlecenia” widzi wyłącznie zakładkę zleceń). */
+const DASHBOARD_PERMISSIONS: readonly Permission[] = ["clients", "stones", "products", "appraisals", "service", "calculators", "finance"];
+
+/** Pulpit: admin oraz pracownik z dostępem do co najmniej jednego modułu poza zleceniami. */
+export function seesDashboard(user: Subject | null | undefined): boolean {
+  if (!user) return false;
+  if (user.role === "admin") return true;
+  return user.role === "staff" && DASHBOARD_PERMISSIONS.some((p) => user.permissions?.includes(p));
+}
+
 /** Czy widzi wszystkie zlecenia (a nie tylko te, których jest opiekunem) i może przypisywać opiekunów. */
 export function seesAllOrders(user: Subject | null | undefined): boolean {
   if (!user) return false;

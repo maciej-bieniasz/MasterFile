@@ -6,9 +6,10 @@ export interface OrderFormOptions {
   /** Brak = pole „Klient” ukryte (bez dostępu do danych klientów); zapis nie zmienia klienta zlecenia. */
   clients?: Opt;
   priority: Opt;
-  purchaseType: Opt;
+  /** Brak = bez dostępu do klientów: pola typu zakupu, opinii i potencjału ukryte. */
+  purchaseType?: Opt;
   goldColor: Opt;
-  reviewStatus: Opt;
+  reviewStatus?: Opt;
   /** Pracownicy do wyboru opiekuna – tylko dla osób widzących wszystkie zlecenia (pole ukryte, gdy brak). */
   owners?: Opt;
 }
@@ -49,11 +50,13 @@ export function OrderFields({
           {opts.owners && (
             <SelectField label="Opiekun" name="ownerId" options={opts.owners} defaultValue={o ? o.ownerId : defaultOwnerId} emptyLabel="– brak –" hint="pracownik odpowiedzialny" />
           )}
-          <SelectField label="Typ zakupu" name="purchaseType" options={opts.purchaseType} defaultValue={o?.purchaseType} />
-          <SelectField label="Opinia" name="reviewStatus" options={opts.reviewStatus} defaultValue={o?.reviewStatus} />
-          <div className="flex items-end pb-2">
-            <Checkbox label="Wysoki potencjał" name="highPotential" defaultChecked={o?.highPotential} />
-          </div>
+          {opts.purchaseType && <SelectField label="Typ zakupu" name="purchaseType" options={opts.purchaseType} defaultValue={o?.purchaseType} />}
+          {opts.reviewStatus && <SelectField label="Opinia" name="reviewStatus" options={opts.reviewStatus} defaultValue={o?.reviewStatus} />}
+          {opts.purchaseType && (
+            <div className="flex items-end pb-2">
+              <Checkbox label="Wysoki potencjał" name="highPotential" defaultChecked={o?.highPotential} />
+            </div>
+          )}
         </FieldGrid>
       </Fieldset>
       <Fieldset legend="Projekt i specyfikacja (widoczne dla podwykonawców)">

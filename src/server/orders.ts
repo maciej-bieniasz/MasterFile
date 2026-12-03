@@ -98,6 +98,7 @@ export async function listOrders(db: Db, f: OrderFilters) {
   return {
     rows: rows.map((r) => ({
       ...r,
+      o: f.showClient ? r.o : withoutClientProfile(r.o),
       stage: stagesByOrder.get(r.o.id) ?? null,
       designer: people.get(`${r.o.id}|design`) ?? null,
       setter: people.get(`${r.o.id}|setting`) ?? null,
@@ -142,6 +143,12 @@ export async function currentStages(db: Db, orderIds: string[]) {
   return out;
 }
 
+/** Profil klienta zapisany w zleceniu (typ zakupu, opinia, potencjał) – jak dane klienta: tylko z „Klienci i leady”. */
+export const CLIENT_PROFILE_FIELDS = ["purchaseType", "reviewStatus", "highPotential"] as const;
+function withoutClientProfile<T extends typeof workshopOrders.$inferSelect>(o: T): T {
+  return { ...o, purchaseType: null, reviewStatus: null, highPotential: null };
+}
+
 /** Dane klienta tylko jawnie (opts.client = seesClients(user)); domyślnie ukryte. */
 export async function getOrder(db: Db, id: string, opts: { client: boolean } = { client: false }) {
   const [found] = await db
@@ -150,7 +157,7 @@ export async function getOrder(db: Db, id: string, opts: { client: boolean } = {
     .leftJoin(clients, eq(clients.id, workshopOrders.clientId))
     .where(and(eq(workshopOrders.id, id), isNull(workshopOrders.deletedAt)));
   if (!found) return null;
-  const row = opts.client ? found : { ...found, client: null };
+  const row = opts.client ? found : { ...found, o: withoutClientProfile(found.o), client: null };
   const [stageRows, lines, orderStones, orderQuotes, files] = await Promise.all([
     db
       .select({ st: orderStages, label: productionStages.label, contractor: contractors.name })
