@@ -5,6 +5,7 @@ import { appraisals, clients, goldBuybacks, serviceTickets, stoneSales, stones, 
 import { normalizeName, normalizePhone } from "@/domain/text";
 import { audit } from "./audit";
 import { like, PAGE_SIZE } from "./common";
+import { seesClients, type Subject } from "./auth/policy";
 
 export type ClientInput = {
   type: "b2c" | "b2b";
@@ -131,7 +132,9 @@ export async function clientActivity(db: Db, id: string, ordersOwner?: string) {
 }
 
 /** Dla list wyboru klienta w formularzach. */
-export async function clientOptions(db: Db) {
+/** Lista klientów do wyboru – tylko z dostępem do „Klienci i leady”; bez niego null (pole „Klient” ukryte). */
+export async function clientOptions(db: Db, user: Subject) {
+  if (!seesClients(user)) return null;
   const rows = await db
     .select({ id: clients.id, name: clients.name, email: clients.email })
     .from(clients)

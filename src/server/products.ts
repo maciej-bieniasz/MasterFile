@@ -1,6 +1,6 @@
 import "server-only";
-import { and, asc, count, desc, eq, ilike, isNull, or, type SQL } from "drizzle-orm";
-import type { Db } from "@/db/client";
+import { and, asc, count, desc, eq, ilike, isNull, ne, or, type SQL } from "drizzle-orm";
+import { inTransaction, type Db } from "@/db/client";
 import { attachments, clients, costLines, priceHistory, products } from "@/db/schema";
 import { productCost } from "@/domain/pricing";
 import { todayIso } from "@/domain/workflow";
@@ -32,13 +32,14 @@ export async function listProducts(db: Db, f: { q?: string; status?: string; col
   return { rows, total };
 }
 
-export async function getProduct(db: Db, id: string) {
-  const [row] = await db
+export async function getProduct(db: Db, id: string, opts: { client: boolean } = { client: false }) {
+  const [found] = await db
     .select({ p: products, buyer: clients })
     .from(products)
     .leftJoin(clients, eq(clients.id, products.soldToClientId))
     .where(and(eq(products.id, id), isNull(products.deletedAt)));
-  if (!row) return null;
+  if (!found) return null;
+  const row = opts.client ? found : { ...found, buyer: null };
   const [lines, history, files] = await Promise.all([
     db.select().from(costLines).where(and(eq(costLines.owner, "product"), eq(costLines.ownerId, id))).orderBy(asc(costLines.createdAt)),
     db.select().from(priceHistory).where(eq(priceHistory.productId, id)).orderBy(desc(priceHistory.validFrom)),
@@ -135,19 +136,24 @@ export async function removeProductCost(db: Db, userId: string, productId: strin
   if (l) await audit(db, { userId, entityType: "product", entityId: productId, action: "cost_remove", diff: { type: l.type, amountNet: l.amountNet } });
 }
 
+/** Sprzedaż produktu; sprzedanego nie da się sprzedać ponownie (warunek w UPDATE – bez wyścigu, kupujący nie zostanie nadpisany). */
 export async function sellProduct(db: Db, userId: string, id: string, input: { clientId: string | null; soldAt: string | null; salePriceGross: string | null }) {
-  const [before] = await db.select().from(products).where(eq(products.id, id));
-  const [after] = await db
-    .update(products)
-    .set({
-      status: "sold",
-      soldToClientId: input.clientId,
-      soldAt: input.soldAt ?? todayIso(),
-      salePriceGross: input.salePriceGross ?? before.salePriceGross,
-      updatedAt: new Date(),
-    })
-    .where(eq(products.id, id))
-    .returning();
-  if (after.salePriceGross !== before.salePriceGross) await recordPrice(db, id, after.salePriceGross, "cena sprzedaży");
-  await audit(db, { userId, entityType: "product", entityId: id, action: "sale", before, after });
+  return inTransaction(db, async (tx) => {
+    const [before] = await tx.select().from(products).where(and(eq(products.id, id), isNull(products.deletedAt)));
+    if (!before) throw new Error("Nie znaleziono produktu.");
+    const [after] = await tx
+      .update(products)
+      .set({
+        status: "sold",
+        soldToClientId: input.clientId,
+        soldAt: input.soldAt ?? todayIso(),
+        salePriceGross: input.salePriceGross ?? before.salePriceGross,
+        updatedAt: new Date(),
+      })
+      .where(and(eq(products.id, id), ne(products.status, "sold")))
+      .returning();
+    if (!after) throw new Error("Produkt jest już sprzedany.");
+    if (after.salePriceGross !== before.salePriceGross) await recordPrice(tx, id, after.salePriceGross, "cena sprzedaży");
+    await audit(tx, { userId, entityType: "product", entityId: id, action: "sale", before, after });
+  });
 }

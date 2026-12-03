@@ -8,6 +8,7 @@ import { MissingRateError, syncNbpRates } from "@/server/market/service";
 import { activeMarginRuleSet } from "@/server/admin";
 import { saveQuote, snapshotForQuote } from "@/server/quotes";
 import { assertPermission } from "@/server/auth/dal";
+import { seesClients } from "@/server/auth/policy";
 
 export async function syncNbpAction() {
   await assertPermission("rates.read");
@@ -130,7 +131,7 @@ export async function quoteRingAction(_prev: RingQuoteState, form: FormData): Pr
     };
     if (form.get("save") === "1") {
       const user = await assertPermission("calculators.use");
-      const quoteId = await saveQuote(db, { kind: "ring", userId: user.id, clientId: form.get("clientId")?.toString() || null, inputs: v, result, ruleSetId: rules?.id ?? null });
+      const quoteId = await saveQuote(db, { kind: "ring", userId: user.id, clientId: seesClients(user) ? form.get("clientId")?.toString() || null : null, inputs: v, result, ruleSetId: rules?.id ?? null });
       return { result: { ...result, quoteId } };
     }
     return { result };

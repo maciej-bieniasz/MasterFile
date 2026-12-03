@@ -26,6 +26,7 @@ import { assertPermission } from "@/server/auth/dal";
 import { formObject, optDecimal, optUuid } from "@/server/forms";
 import { persistSnapshot } from "@/server/market/service";
 import { saveQuote, snapshotForQuote } from "@/server/quotes";
+import { seesClients } from "@/server/auth/policy";
 
 const n = optDecimal.transform((v) => v ?? "0");
 const STONE = z.enum(STONE_CATEGORIES);
@@ -39,7 +40,7 @@ async function run(fd: FormData, kind: string, compute: (ctx: Awaited<ReturnType
       await saveQuote(ctx.db, {
         kind,
         userId: user.id,
-        clientId: optUuid.parse(fd.get("clientId")),
+        clientId: seesClients(user) ? optUuid.parse(fd.get("clientId")) : null,
         inputs,
         result: result.rows,
         ruleSetId: ctx.rules?.id ?? null,
@@ -240,7 +241,7 @@ export async function buybackAction(_: CalcResult, fd: FormData): Promise<CalcRe
       const [b] = await ctx.db
         .insert(goldBuybacks)
         .values({
-          clientId: optUuid.parse(o.clientId),
+          clientId: seesClients(user) ? optUuid.parse(o.clientId) : null,
           buybackDate: todayIso(),
           lines: lines.map((l) => ({ fineness: l.fineness, grams: l.grams })),
           fineGrams: r.fineGrams.toFixed(3),

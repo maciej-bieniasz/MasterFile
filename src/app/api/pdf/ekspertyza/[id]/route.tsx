@@ -4,7 +4,7 @@ import { APPRAISAL_FACTORS, type AppraisalFactor } from "@/domain/pricing";
 import { formatDate, formatNum, formatPln } from "@/lib/format";
 import { audit } from "@/server/audit";
 import { currentUser } from "@/server/auth/dal";
-import { can } from "@/server/auth/policy";
+import { can, seesClients } from "@/server/auth/policy";
 import { KV, pdfResponse, renderPdf, s, Shell } from "@/server/pdf/documents";
 import { getAppraisal, type AppraisalInputs, type AppraisalResultJson } from "@/server/services";
 
@@ -13,7 +13,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/pdf/ekspertyza/
   const user = await currentUser();
   if (!user || !can(user, "appraisals.read")) return new Response("Brak dostępu", { status: 403 });
   const { db } = await getDb();
-  const data = await getAppraisal(db, id);
+  const data = await getAppraisal(db, id, { client: seesClients(user) });
   if (!data) return new Response("Nie znaleziono", { status: 404 });
   const { a } = data;
   const i = a.inputs as Partial<AppraisalInputs>;
@@ -28,7 +28,8 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/pdf/ekspertyza/
   const buf = await renderPdf(
     <Shell title={`Ekspertyza nr ${a.number}`} subtitle={`z dnia ${formatDate(a.appraisalDate)}`} footer="Wycena sporządzona na podstawie oględzin i notowań rynkowych z dnia ekspertyzy">
       <Text style={s.h2}>Zleceniodawca</Text>
-      <KV items={[["Imię i nazwisko / firma", data.client?.name ?? "–"]]} />
+      {/* Bez dostępu do klientów: wyraźna informacja zamiast „–” (które wyglądałoby jak ekspertyza bez zleceniodawcy). */}
+      <KV items={[["Imię i nazwisko / firma", seesClients(user) ? (data.client?.name ?? "–") : "dane zleceniodawcy niedostępne (brak uprawnienia „Klienci i leady”)"]]} />
       <Text style={s.h2}>Przedmiot ekspertyzy</Text>
       <KV
         items={[

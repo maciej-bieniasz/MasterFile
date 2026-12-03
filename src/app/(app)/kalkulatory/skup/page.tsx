@@ -13,7 +13,7 @@ export const metadata = { title: "Skup złota" };
 export default async function BuybackCalcPage() {
   const user = await requirePermission("calculators.use");
   const { db } = await getDb();
-  const [clients, s] = await Promise.all([clientOptions(db), loadSettings(db)]);
+  const [clients, s] = await Promise.all([clientOptions(db, user), loadSettings(db)]);
   return (
     <>
       <PageHeader
@@ -39,7 +39,7 @@ export default async function BuybackCalcPage() {
         </FieldGrid>
         <FieldGrid cols={2}>
           <NumberField label="Współczynnik skupu" name="ratio" defaultValue={s.buybackRatio} hint="ułamek ceny złota czystego" />
-          <SelectField label="Klient" name="clientId" options={clients} />
+          {clients && <SelectField label="Klient" name="clientId" options={clients} />}
         </FieldGrid>
       </CalcForm>
     </>

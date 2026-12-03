@@ -7,9 +7,9 @@ import { RingQuoteForm } from "./ring-form";
 export const metadata = { title: "Wycena pierścionka" };
 
 export default async function RingQuotePage() {
-  await requirePermission("calculators.use");
+  const user = await requirePermission("calculators.use");
   const { db } = await getDb();
-  const clients = await clientOptions(db);
+  const clients = await clientOptions(db, user);
   return (
     <>
       <PageHeader

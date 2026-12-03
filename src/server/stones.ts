@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, count, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { inTransaction, type Db } from "@/db/client";
 import { attachments, clients, stonePurchases, stoneSales, stones, suppliers, workshopOrders } from "@/db/schema";
 import { dec, splitAmount } from "@/domain/decimal";
@@ -214,7 +214,7 @@ export async function listStones(db: Db, f: { q?: string; location?: string; pur
   return { rows, total, value };
 }
 
-export async function getStone(db: Db, id: string) {
+export async function getStone(db: Db, id: string, opts: { client: boolean } = { client: false }) {
   const [row] = await db
     // Ze zlecenia tylko numer i opiekun: kamienie może przeglądać ktoś bez dostępu do tego zlecenia.
     .select({
@@ -238,7 +238,7 @@ export async function getStone(db: Db, id: string) {
       .orderBy(desc(stoneSales.saleDate)),
     db.select().from(attachments).where(and(eq(attachments.entityType, "stone"), eq(attachments.entityId, id))),
   ]);
-  return { ...row, sales, files };
+  return { ...row, sales: opts.client ? sales : sales.map((s) => ({ ...s, client: null })), files };
 }
 
 /** Sprzedaż kamienia klientowi (rejestr sprzedaży: przychód netto, zysk = przychód − koszt). */
@@ -248,13 +248,22 @@ export async function sellStone(
   stoneId: string,
   input: { clientId: string | null; saleDate: string | null; revenueNet: string; vatRate: string; settlementCode: string | null; invoiceNo: string | null },
 ) {
-  const [s] = await db.select().from(stones).where(eq(stones.id, stoneId));
-  if (!s) throw new Error("Nie znaleziono kamienia.");
-  const profit = s.costPln ? stoneSaleProfit(input.revenueNet, s.costPln).toFixed(2) : null;
-  const [sale] = await db.insert(stoneSales).values({ stoneId, ...input, profit }).returning();
-  await db.update(stones).set({ location: "sold", updatedAt: new Date() }).where(eq(stones.id, stoneId));
-  await audit(db, { userId, entityType: "stone", entityId: stoneId, action: "sale", after: sale });
-  return sale;
+  return inTransaction(db, async (tx) => {
+    // Najpierw oznaczenie „sprzedany” warunkiem w UPDATE: drugi zapis (podwójne kliknięcie, druga karta) nic nie zmieni.
+    const [s] = await tx
+      .update(stones)
+      .set({ location: "sold", updatedAt: new Date() })
+      .where(and(eq(stones.id, stoneId), isNull(stones.deletedAt), ne(stones.location, "sold")))
+      .returning();
+    if (!s) {
+      const [exists] = await tx.select({ id: stones.id }).from(stones).where(and(eq(stones.id, stoneId), isNull(stones.deletedAt)));
+      throw new Error(exists ? "Kamień jest już sprzedany." : "Nie znaleziono kamienia.");
+    }
+    const profit = s.costPln ? stoneSaleProfit(input.revenueNet, s.costPln).toFixed(2) : null;
+    const [sale] = await tx.insert(stoneSales).values({ stoneId, ...input, profit }).returning();
+    await audit(tx, { userId, entityType: "stone", entityId: stoneId, action: "sale", after: sale });
+    return sale;
+  });
 }
 
 export async function deleteSale(db: Db, userId: string, saleId: string) {

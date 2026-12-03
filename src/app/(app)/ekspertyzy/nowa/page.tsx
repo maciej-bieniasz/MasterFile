@@ -9,10 +9,10 @@ import { AppraisalFields } from "../appraisal-fields";
 export const metadata = { title: "Nowa ekspertyza" };
 
 export default async function NewAppraisalPage({ searchParams }: PageProps<"/ekspertyzy/nowa">) {
-  await requirePermission("appraisals.write");
+  const user = await requirePermission("appraisals.write");
   await searchParams;
   const { db } = await getDb();
-  const clients = await clientOptions(db);
+  const clients = await clientOptions(db, user);
   return (
     <>
       <PageHeader title="Nowa ekspertyza" description="Numer nadawany automatycznie (EK-RRRR-NNNN); parametry rynkowe zapisywane z dnia wyceny." back={{ href: "/ekspertyzy", label: "Ekspertyzy" }} />

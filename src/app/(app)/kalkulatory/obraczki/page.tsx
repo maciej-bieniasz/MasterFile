@@ -10,9 +10,9 @@ import { bandsAction } from "../actions";
 export const metadata = { title: "Obrączki" };
 
 export default async function BandsPage() {
-  await requirePermission("calculators.use");
+  const user = await requirePermission("calculators.use");
   const { db } = await getDb();
-  const clients = await clientOptions(db);
+  const clients = await clientOptions(db, user);
   return (
     <>
       <PageHeader title="Obrączki ślubne" back={{ href: "/kalkulatory", label: "Kalkulatory" }} />
@@ -43,7 +43,7 @@ export default async function BandsPage() {
             <NumberField label="Matowienie" name="matting" suffix="zł" defaultValue="200" />
           </FieldGrid>
         </Fieldset>
-        <SelectField label="Klient (do zapisu)" name="clientId" options={clients} />
+        {clients && <SelectField label="Klient (do zapisu)" name="clientId" options={clients} />}
       </CalcForm>
     </>
   );

@@ -7,7 +7,7 @@ import { AuditTrail } from "@/components/audit-trail";
 import { Badge, Card, PageHeader } from "@/components/ui";
 import { TICKET_STATUS } from "@/lib/labels";
 import { requirePermission } from "@/server/auth/dal";
-import { can } from "@/server/auth/policy";
+import { can, seesClients } from "@/server/auth/policy";
 import { clientOptions } from "@/server/clients";
 import { dictionaryLabels, dictionaryOptions } from "@/server/common";
 import { getTicket } from "@/server/services";
@@ -18,12 +18,12 @@ export default async function TicketPage({ params }: PageProps<"/serwis/[id]">) 
   const user = await requirePermission("service.read");
   const { id } = await params;
   const { db } = await getDb();
-  const data = await getTicket(db, id);
+  const data = await getTicket(db, id, { client: seesClients(user) });
   if (!data) notFound();
   const { t } = data;
   const write = can(user, "service.write");
   const [clients, types, priority, typeLabels] = await Promise.all([
-    clientOptions(db),
+    clientOptions(db, user),
     dictionaryOptions(db, "service_type"),
     dictionaryOptions(db, "priority"),
     dictionaryLabels(db, "service_type"),
@@ -32,7 +32,7 @@ export default async function TicketPage({ params }: PageProps<"/serwis/[id]">) 
     <>
       <PageHeader
         title={`${typeLabels[t.serviceType] ?? t.serviceType}${t.item ? `: ${t.item}` : ""}`}
-        description={data.client ? <Link className="underline" href={`/klienci/${data.client.id}`}>{data.client.name}</Link> : "bez klienta"}
+        description={seesClients(user) ? data.client ? <Link className="underline" href={`/klienci/${data.client.id}`}>{data.client.name}</Link> : "bez klienta" : undefined}
         back={{ href: "/serwis", label: "Serwis" }}
         actions={<Badge color={TICKET_STATUS[t.status].color}>{TICKET_STATUS[t.status].label}</Badge>}
       />

@@ -9,7 +9,7 @@ import { Badge, Card, DataTable, PageHeader, Stat } from "@/components/ui";
 import { formatDate, formatNum, formatPln } from "@/lib/format";
 import { COST_LINE_LABELS, PRODUCT_STATUS } from "@/lib/labels";
 import { requirePermission } from "@/server/auth/dal";
-import { can } from "@/server/auth/policy";
+import { can, seesClients } from "@/server/auth/policy";
 import { clientOptions } from "@/server/clients";
 import { productFormOptions } from "@/server/common";
 import { getProduct, productCalc } from "@/server/products";
@@ -25,12 +25,12 @@ export default async function ProductPage({ params }: PageProps<"/produkty/[id]"
   const user = await requirePermission("products.read");
   const { id } = await params;
   const { db } = await getDb();
-  const data = await getProduct(db, id);
+  const data = await getProduct(db, id, { client: seesClients(user) });
   if (!data) notFound();
   const { p } = data;
   const write = can(user, "products.write");
   const money = can(user, "orders.finance");
-  const [opts, clients] = await Promise.all([productFormOptions(db), clientOptions(db)]);
+  const [opts, clients] = await Promise.all([productFormOptions(db), clientOptions(db, user)]);
   const [saved, now] = await Promise.all([productCalc(db, p).catch(() => null), productCalc(db, p, { current: true }).catch(() => null)]);
 
   return (
@@ -109,7 +109,7 @@ export default async function ProductPage({ params }: PageProps<"/produkty/[id]"
             <Card title="Sprzedaż">
               <ActionForm action={sellProductAction.bind(null, p.id)} submitLabel="Oznacz jako sprzedane">
                 <FieldGrid cols={2}>
-                  <SelectField label="Klient" name="clientId" options={clients} />
+                  {clients && <SelectField label="Klient" name="clientId" options={clients} />}
                   <DateField label="Data" name="soldAt" hint="puste = dziś" />
                   <NumberField label="Cena sprzedaży brutto" name="salePriceGross" defaultValue={p.salePriceGross} suffix="zł" />
                 </FieldGrid>
@@ -119,7 +119,8 @@ export default async function ProductPage({ params }: PageProps<"/produkty/[id]"
           {p.status === "sold" && (
             <Card title="Sprzedaż">
               <p className="text-sm">
-                {formatDate(p.soldAt)} · {data.buyer ? <Link className="underline" href={`/klienci/${data.buyer.id}`}>{data.buyer.name}</Link> : "klient nieznany"} ·{" "}
+                {formatDate(p.soldAt)} ·{" "}
+                {seesClients(user) && <>{data.buyer ? <Link className="underline" href={`/klienci/${data.buyer.id}`}>{data.buyer.name}</Link> : "klient nieznany"} ·{" "}</>}
                 {formatPln(p.salePriceGross)}
               </p>
             </Card>

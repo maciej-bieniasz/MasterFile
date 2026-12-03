@@ -10,9 +10,9 @@ import { appraisalAction } from "../actions";
 export const metadata = { title: "Kalkulator ekspertyzy" };
 
 export default async function AppraisalCalcPage() {
-  await requirePermission("calculators.use");
+  const user = await requirePermission("calculators.use");
   const { db } = await getDb();
-  const clients = await clientOptions(db);
+  const clients = await clientOptions(db, user);
   return (
     <>
       <PageHeader
@@ -38,7 +38,7 @@ export default async function AppraisalCalcPage() {
             ))}
           </FieldGrid>
         </Fieldset>
-        <SelectField label="Klient (do zapisu)" name="clientId" options={clients} />
+        {clients && <SelectField label="Klient (do zapisu)" name="clientId" options={clients} />}
       </CalcForm>
     </>
   );

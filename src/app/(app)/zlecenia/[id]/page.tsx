@@ -10,7 +10,7 @@ import { formatDate, formatNum, formatPct, formatPln } from "@/lib/format";
 import { COST_LINE_LABELS, ORDER_STATUS, STAGE_STATUS, STONE_LOCATION, options, recordOptions } from "@/lib/labels";
 import { rateGrossProfit } from "@/domain/pricing";
 import { requirePermission } from "@/server/auth/dal";
-import { can, seesAllOrders, seesClients } from "@/server/auth/policy";
+import { can, seesClients } from "@/server/auth/policy";
 import { contractorOptions, stageList } from "@/server/common";
 import { orderFormOptions } from "@/server/order-options";
 import { getOrder, weightsOf } from "@/server/orders";
@@ -53,7 +53,7 @@ export default async function OrderPage({ params }: PageProps<"/zlecenia/[id]">)
   const money = can(user, "orders.finance");
   const write = can(user, "orders.write");
   const [opts, contractors, allStages, settings, freeStones] = await Promise.all([
-    orderFormOptions(db, { owners: seesAllOrders(user), currentOwnerId: data.o.ownerId, clients: seesClients(user) }),
+    orderFormOptions(db, user, { currentOwnerId: data.o.ownerId }),
     contractorOptions(db),
     stageList(db),
     loadSettings(db),

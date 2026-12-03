@@ -14,6 +14,7 @@ import { todayIso } from "@/domain/workflow";
 import { assertPermission } from "@/server/auth/dal";
 import { checkbox, formObject, optDate, optDecimal, optText, optUuid, parseForm, reqDecimal, runAction, optVatRate } from "@/server/forms";
 import { fxRateOn } from "@/server/market/service";
+import { seesClients } from "@/server/auth/policy";
 import {
   addStoneToPurchase,
   allocatePurchaseCost,
@@ -204,7 +205,7 @@ export async function sellStoneAction(stoneId: string, _: ActionResult, fd: Form
     const revenueNet = d.revenueNet ?? netFromGross(revenueGross, d.vatRate);
     if (!revenueNet) return { error: "Podaj przychód netto albo brutto." };
     const { db } = await getDb();
-    await sellStone(db, user.id, stoneId, { ...d, saleDate: d.saleDate ?? todayIso(), revenueNet });
+    await sellStone(db, user.id, stoneId, { ...d, clientId: seesClients(user) ? d.clientId : null, saleDate: d.saleDate ?? todayIso(), revenueNet });
     revalidatePath(`/kamienie/${stoneId}`);
     return { ok: "Zapisano sprzedaż." };
   });

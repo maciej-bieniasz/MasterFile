@@ -392,17 +392,6 @@ export async function refreshOrderSnapshot(db: Db, userId: string, orderId: stri
   return after;
 }
 
-export async function openOrderOptions(db: Db) {
-  const rows = await db
-    .select({ id: workshopOrders.id, number: workshopOrders.number, design: workshopOrders.designDescription, client: clients.name })
-    .from(workshopOrders)
-    .leftJoin(clients, eq(clients.id, workshopOrders.clientId))
-    .where(and(isNull(workshopOrders.deletedAt), notInArray(workshopOrders.status, ["cancelled"])))
-    .orderBy(desc(workshopOrders.number))
-    .limit(500);
-  return rows.map((r) => ({ value: r.id, label: `${r.number} · ${r.client ?? "bez klienta"}${r.design ? ` · ${r.design.slice(0, 40)}` : ""}` }));
-}
-
 export async function softDeleteOrder(db: Db, userId: string, id: string) {
   await db.update(workshopOrders).set({ deletedAt: new Date() }).where(eq(workshopOrders.id, id));
   await db.update(stones).set({ orderId: null }).where(eq(stones.orderId, id));

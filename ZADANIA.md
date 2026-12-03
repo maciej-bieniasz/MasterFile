@@ -20,11 +20,11 @@ Zasady (dla wszystkich sesji):
 - [ ] Projekty: osobna zakładka „Projekty” (nr ref., nazwa, opis, link do Dysku, projektant); zlecenie wybiera projekt z listy; karta projektu pokazuje wszystkie zlecenia i klientów — WSTRZYMANE: projekt to NIE nr z kolumny G; czeka na opis, czym jest projekt i skąd go brać. Klient zawsze najpierw w zakładce Klienci (bez dodawania z formularza zlecenia)
 - [ ] ZADANIA.md poza repozytorium: dopisać do .gitignore; plik jest dziś śledzony przez git, więc trzeba też `git rm --cached ZADANIA.md` (lokalny plik zostaje, terminale w tym samym folderze dalej go współdzielą)
 
-- [ ] Dane klienta poza zleceniami – do decyzji: kalkulatory (pierścionek, obrączki, skup, historia), karta kamienia, raport marż, serwis, ekspertyzy i skup pokazują listę/nazwy klientów osobom bez „Klienci i leady” (kalkulator pierścionka wysyła pełną listę klientów do przeglądarki). Czy zasada „dane klienta tylko z Klienci i leady” ma obowiązywać wszędzie?
 - [ ] zlecenia/nowe: parametr `?klient=` walidować Zod (dziś rzutowanie typu; zapis i tak przechodzi przez optUuid)
 - [ ] GitHub CLI: zalogować się (`! gh auth login`, konto maciej-bieniasz) – program zainstalowany w ~/.local/bin
 
 ## Zrobione
+- [x] 2026-12-03 Dane klienta wszędzie tylko z „Klienci i leady”: ekspertyzy (lista, karta, PDF), serwis, skup, historia wycen, kalkulatory, karta kamienia, produkt, raport marż; lista klientów nie trafia do przeglądarki; zapisy ignorują clientId od osoby bez uprawnienia; sprzedanego produktu/kamienia nie da się sprzedać drugi raz
 
 - [x] 2026-12-03 GitHub CLI 2.106.0 w ~/.local/bin (oficjalne wydanie, suma kontrolna sprawdzona); logowanie po stronie użytkownika
 - [x] 2026-12-03 Pracownik bez „Klienci i leady” nie widzi nazwy ani kontaktu klienta w zleceniach (lista, kanban, pulpit, karta, formularz, eksport, wyszukiwanie; serwer ignoruje clientId); domyślnie ukryte w listOrders/getOrder

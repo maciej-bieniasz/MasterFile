@@ -4,14 +4,15 @@ import { formatDate, formatNum, formatPct, formatPln } from "@/lib/format";
 import { requirePermission } from "@/server/auth/dal";
 import { pageOf, PAGE_SIZE } from "@/server/common";
 import { listBuybacks } from "@/server/services";
+import { seesClients } from "@/server/auth/policy";
 
 export const metadata = { title: "Skup złota" };
 
 export default async function BuybacksPage({ searchParams }: PageProps<"/skup">) {
-  await requirePermission("service.read");
+  const user = await requirePermission("service.read");
   const page = pageOf(await searchParams);
   const { db } = await getDb();
-  const { rows, total, paid, grams } = await listBuybacks(db, page);
+  const { rows, total, paid, grams } = await listBuybacks(db, page, { showClient: seesClients(user) });
   return (
     <>
       <PageHeader title="Skup złota – rejestr transakcji" actions={<ButtonLink href="/kalkulatory/skup" variant="primary">Nowy skup (kalkulator)</ButtonLink>} />
@@ -24,7 +25,7 @@ export default async function BuybacksPage({ searchParams }: PageProps<"/skup">)
         rows={rows}
         columns={[
           { key: "d", label: "Data", render: (r) => formatDate(r.b.buybackDate) },
-          { key: "c", label: "Klient", render: (r) => r.client ?? "–" },
+          ...(seesClients(user) ? [{ key: "c", label: "Klient", render: (r: (typeof rows)[number]) => r.client ?? "–" }] : []),
           { key: "l", label: "Pozycje", render: (r) => r.b.lines.map((l) => `${formatNum(l.grams)} g ${l.fineness}`).join(", ") },
           { key: "f", label: "Czyste złoto", align: "right", render: (r) => `${formatNum(r.b.fineGrams, 3)} g` },
           { key: "p", label: "Cena 999/g", align: "right", render: (r) => formatPln(r.b.pricePerGram) },

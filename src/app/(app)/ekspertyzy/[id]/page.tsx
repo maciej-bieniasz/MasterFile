@@ -7,7 +7,7 @@ import { AuditTrail } from "@/components/audit-trail";
 import { ButtonLink, Card, DefinitionList, PageHeader, Stat } from "@/components/ui";
 import { formatDate, formatNum, formatPln } from "@/lib/format";
 import { requirePermission } from "@/server/auth/dal";
-import { can } from "@/server/auth/policy";
+import { can, seesClients } from "@/server/auth/policy";
 import { clientOptions } from "@/server/clients";
 import { getAppraisal, type AppraisalResultJson } from "@/server/services";
 import { saveAppraisalAction } from "../actions";
@@ -17,12 +17,12 @@ export default async function AppraisalPage({ params }: PageProps<"/ekspertyzy/[
   const user = await requirePermission("appraisals.read");
   const { id } = await params;
   const { db } = await getDb();
-  const data = await getAppraisal(db, id);
+  const data = await getAppraisal(db, id, { client: seesClients(user) });
   if (!data) notFound();
   const { a } = data;
   const r = a.result as AppraisalResultJson;
   const write = can(user, "appraisals.write");
-  const clients = await clientOptions(db);
+  const clients = await clientOptions(db, user);
 
   return (
     <>
@@ -30,7 +30,8 @@ export default async function AppraisalPage({ params }: PageProps<"/ekspertyzy/[
         title={`Ekspertyza ${a.number}`}
         description={
           <>
-            {formatDate(a.appraisalDate)} · {data.client ? <Link className="underline" href={`/klienci/${data.client.id}`}>{data.client.name}</Link> : "bez klienta"}
+            {formatDate(a.appraisalDate)}
+            {seesClients(user) && <> · {data.client ? <Link className="underline" href={`/klienci/${data.client.id}`}>{data.client.name}</Link> : "bez klienta"}</>}
           </>
         }
         back={{ href: "/ekspertyzy", label: "Ekspertyzy" }}

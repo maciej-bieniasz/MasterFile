@@ -3,6 +3,7 @@ import { DataTable, PageHeader } from "@/components/ui";
 import { formatPln } from "@/lib/format";
 import { requirePermission } from "@/server/auth/dal";
 import { QUOTE_KINDS, recentQuotes } from "@/server/quotes";
+import { seesClients } from "@/server/auth/policy";
 
 export const metadata = { title: "Zapisane wyceny" };
 
@@ -17,9 +18,9 @@ function headline(result: unknown): string {
 }
 
 export default async function QuotesHistoryPage() {
-  await requirePermission("calculators.use");
+  const user = await requirePermission("calculators.use");
   const { db } = await getDb();
-  const rows = await recentQuotes(db, 200);
+  const rows = await recentQuotes(db, 200, { showClient: seesClients(user) });
   return (
     <>
       <PageHeader title="Zapisane wyceny" back={{ href: "/kalkulatory", label: "Kalkulatory" }} />
@@ -29,7 +30,7 @@ export default async function QuotesHistoryPage() {
         columns={[
           { key: "t", label: "Kiedy", render: (r) => r.q.createdAt.toLocaleString("pl-PL", { timeZone: "Europe/Warsaw" }) },
           { key: "k", label: "Kalkulator", render: (r) => QUOTE_KINDS[r.q.kind] ?? r.q.kind },
-          { key: "c", label: "Klient", render: (r) => r.client ?? "–" },
+          ...(seesClients(user) ? [{ key: "c", label: "Klient", render: (r: (typeof rows)[number]) => r.client ?? "–" }] : []),
           { key: "w", label: "Wynik", render: (r) => headline(r.q.result) },
           { key: "u", label: "Kto", render: (r) => r.who ?? "–" },
         ]}

@@ -3,7 +3,7 @@ import { Badge, ButtonLink, DataTable, FilterBar, FilterSelect, PageHeader, Pagi
 import { formatDate, formatPln } from "@/lib/format";
 import { TICKET_STATUS, options } from "@/lib/labels";
 import { requirePermission } from "@/server/auth/dal";
-import { can } from "@/server/auth/policy";
+import { can, seesClients } from "@/server/auth/policy";
 import { dictionaryLabels, dictionaryOptions, pageOf, PAGE_SIZE, str } from "@/server/common";
 import { listTickets } from "@/server/services";
 
@@ -14,7 +14,7 @@ export default async function ServicePage({ searchParams }: PageProps<"/serwis">
   const sp = await searchParams;
   const f = { q: str(sp.q), status: str(sp.status), type: str(sp.typ), page: pageOf(sp) };
   const { db } = await getDb();
-  const [{ rows, total }, types, typeLabels] = await Promise.all([listTickets(db, f), dictionaryOptions(db, "service_type"), dictionaryLabels(db, "service_type")]);
+  const [{ rows, total }, types, typeLabels] = await Promise.all([listTickets(db, { ...f, showClient: seesClients(user) }), dictionaryOptions(db, "service_type"), dictionaryLabels(db, "service_type")]);
   return (
     <>
       <PageHeader title="Zlecenia serwisowe" actions={can(user, "service.write") && <ButtonLink href="/serwis/nowe" variant="primary">Nowe zlecenie serwisowe</ButtonLink>} />
@@ -28,7 +28,7 @@ export default async function ServicePage({ searchParams }: PageProps<"/serwis">
         rowHref={(r) => `/serwis/${r.t.id}`}
         columns={[
           { key: "d", label: "Przyjęte", render: (r) => formatDate(r.t.receivedAt) },
-          { key: "c", label: "Klient", render: (r) => r.client ?? "–" },
+          ...(seesClients(user) ? [{ key: "c", label: "Klient", render: (r: (typeof rows)[number]) => r.client ?? "–" }] : []),
           { key: "t", label: "Typ", render: (r) => typeLabels[r.t.serviceType] ?? r.t.serviceType },
           { key: "i", label: "Przedmiot", render: (r) => r.t.item ?? "–" },
           { key: "s", label: "Status", render: (r) => <Badge color={TICKET_STATUS[r.t.status].color}>{TICKET_STATUS[r.t.status].label}</Badge> },

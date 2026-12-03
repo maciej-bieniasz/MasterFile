@@ -57,7 +57,7 @@ function StoneFields({ prefix, title, defaultCategory }: { prefix: string; title
   );
 }
 
-export function RingQuoteForm({ clients }: { clients: { value: string; label: string }[] }) {
+export function RingQuoteForm({ clients }: { clients: { value: string; label: string }[] | null }) {
   const [state, action, pending] = useActionState<RingQuoteState, FormData>(quoteRingAction, {});
   const r = state.result;
 
@@ -79,10 +79,12 @@ export function RingQuoteForm({ clients }: { clients: { value: string; label: st
           <Field label="Oprawa + wykończenie" name="setting" defaultValue="700" suffix="zł" />
           <Field label="Rodowanie" name="rhodium" defaultValue="0" suffix="zł" />
         </fieldset>
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="eyebrow">Klient (opcjonalnie, do zapisu wyceny)</span>
-          <Select name="clientId" label="Klient" options={clients} emptyLabel="– bez klienta –" />
-        </label>
+        {clients && (
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="eyebrow">Klient (opcjonalnie, do zapisu wyceny)</span>
+            <Select name="clientId" label="Klient" options={clients} emptyLabel="– bez klienta –" />
+          </label>
+        )}
         <div className="flex flex-wrap gap-2">
           <button
             disabled={pending}

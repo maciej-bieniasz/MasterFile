@@ -10,6 +10,7 @@ import { assertPermission } from "@/server/auth/dal";
 import { optDate, optDecimal, optText, optUuid, parseForm, reqText, runAction } from "@/server/forms";
 import { convertLead, saveLead, saveTicket } from "@/server/services";
 import { netFromGross } from "@/domain/decimal";
+import { seesClients } from "@/server/auth/policy";
 
 const ticketSchema = z.object({
   clientId: optUuid,
@@ -34,7 +35,8 @@ export async function saveTicketAction(id: string | null, _: ActionResult, fd: F
     // Arkusz `zlecenia`: przychód wpisywany brutto, netto = brutto / 1,23.
     const revenueNet = d.revenueNet ?? netFromGross(revenueGross, "0.23");
     const { db } = await getDb();
-    const t = await saveTicket(db, user.id, id, { ...d, revenueNet, receivedAt: d.receivedAt ?? todayIso() });
+    // Bez dostępu do klientów pole „Klient” jest ukryte: nie zmieniamy klienta (undefined = bez zmiany / brak).
+    const t = await saveTicket(db, user.id, id, { ...d, clientId: seesClients(user) ? d.clientId : undefined, revenueNet, receivedAt: d.receivedAt ?? todayIso() });
     revalidatePath("/serwis");
     if (!id) redirect(`/serwis/${t.id}`);
     revalidatePath(`/serwis/${id}`);

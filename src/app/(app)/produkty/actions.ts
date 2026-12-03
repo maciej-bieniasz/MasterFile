@@ -8,6 +8,7 @@ import type { ActionResult } from "@/components/action-form";
 import { assertPermission } from "@/server/auth/dal";
 import { checkbox, optDate, optDecimal, optText, optUuid, parseForm, reqDecimal, reqText, runAction } from "@/server/forms";
 import { addProductCost, createProduct, removeProductCost, repriceProducts, sellProduct, updateProduct } from "@/server/products";
+import { seesClients } from "@/server/auth/policy";
 
 const schema = z.object({
   name: reqText("Nazwa"),
@@ -83,7 +84,7 @@ export async function sellProductAction(id: string, _: ActionResult, fd: FormDat
     const p = parseForm(saleSchema, fd);
     if ("error" in p) return p;
     const { db } = await getDb();
-    await sellProduct(db, user.id, id, p.data);
+    await sellProduct(db, user.id, id, { ...p.data, clientId: seesClients(user) ? p.data.clientId : null });
     revalidatePath(`/produkty/${id}`);
     return { ok: "Oznaczono jako sprzedane." };
   });

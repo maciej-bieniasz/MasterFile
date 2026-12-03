@@ -161,9 +161,9 @@ export async function addManualPnl(db: Db, userId: string, e: { month: string; k
 
 /* ------------------------------ Raport marż ----------------------------- */
 
-export async function marginReport(db: Db, from: string, to: string) {
+export async function marginReport(db: Db, from: string, to: string, opts: { showClient?: boolean } = {}) {
   const orders = await db
-    .select({ o: workshopOrders, client: clients.name })
+    .select({ o: workshopOrders, client: opts.showClient ? clients.name : sql<string | null>`null` })
     .from(workshopOrders)
     .leftJoin(clients, eq(clients.id, workshopOrders.clientId))
     .where(

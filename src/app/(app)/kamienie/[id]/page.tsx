@@ -10,7 +10,7 @@ import { STONE_CATEGORY_LABELS } from "@/domain/pricing";
 import { formatDate, formatPln } from "@/lib/format";
 import { STONE_LOCATION, STONE_PURPOSE } from "@/lib/labels";
 import { requirePermission } from "@/server/auth/dal";
-import { can, seesAllOrders } from "@/server/auth/policy";
+import { can, seesAllOrders, seesClients } from "@/server/auth/policy";
 import { clientOptions } from "@/server/clients";
 import { dictionaryOptions } from "@/server/common";
 import { getStone } from "@/server/stones";
@@ -21,11 +21,11 @@ export default async function StonePage({ params }: PageProps<"/kamienie/[id]">)
   const user = await requirePermission("stones.read");
   const { id } = await params;
   const { db } = await getDb();
-  const data = await getStone(db, id);
+  const data = await getStone(db, id, { client: seesClients(user) });
   if (!data) notFound();
   const { s } = data;
   const write = can(user, "stones.write");
-  const [clients, settlement] = await Promise.all([clientOptions(db), dictionaryOptions(db, "settlement_code")]);
+  const [clients, settlement] = await Promise.all([clientOptions(db, user), dictionaryOptions(db, "settlement_code")]);
   const title = s.description ?? ([s.shape, s.carat && `${s.carat} ct`].filter(Boolean).join(" ") || "Kamień");
 
   return (
@@ -84,7 +84,9 @@ export default async function StonePage({ params }: PageProps<"/kamienie/[id]">)
               empty="Kamień nie był sprzedany."
               columns={[
                 { key: "d", label: "Data", render: (r) => formatDate(r.sale.saleDate) },
-                { key: "c", label: "Klient", render: (r) => (r.client ? <Link className="underline" href={`/klienci/${r.client.id}`}>{r.client.name}</Link> : "–") },
+                ...(seesClients(user)
+                  ? [{ key: "c", label: "Klient", render: (r: (typeof data.sales)[number]) => (r.client ? <Link className="underline" href={`/klienci/${r.client.id}`}>{r.client.name}</Link> : "–") }]
+                  : []),
                 { key: "r", label: "Przychód netto", align: "right", render: (r) => formatPln(r.sale.revenueNet) },
                 { key: "p", label: "Zysk", align: "right", render: (r) => formatPln(r.sale.profit) },
                 { key: "f", label: "Faktura", render: (r) => r.sale.invoiceNo ?? "–" },
@@ -103,7 +105,7 @@ export default async function StonePage({ params }: PageProps<"/kamienie/[id]">)
             {write && s.location !== "sold" && (
               <ActionForm action={sellStoneAction.bind(null, s.id)} submitLabel="Zapisz sprzedaż" className="mt-3 space-y-2">
                 <FieldGrid cols={3}>
-                  <SelectField label="Klient" name="clientId" options={clients} />
+                  {clients && <SelectField label="Klient" name="clientId" options={clients} />}
                   <DateField label="Data sprzedaży" name="saleDate" hint="puste = dziś" />
                   <TextField label="Nr faktury" name="invoiceNo" />
                   <NumberField label="Przychód netto" name="revenueNet" suffix="zł" />

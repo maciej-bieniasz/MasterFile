@@ -5,13 +5,13 @@ import type { AppraisalInputs } from "@/server/services";
 
 const ITEM_TYPES = ["pierścionek", "kolczyki", "naszyjnik", "bransoletka", "obrączka", "kamień luzem", "pozostałe"].map((v) => ({ value: v, label: v }));
 
-export function AppraisalFields({ a, clients }: { a?: typeof appraisals.$inferSelect | null; clients: { value: string; label: string }[] }) {
+export function AppraisalFields({ a, clients }: { a?: typeof appraisals.$inferSelect | null; clients: { value: string; label: string }[] | null }) {
   const i = (a?.inputs ?? {}) as Partial<AppraisalInputs>;
   return (
     <div className="space-y-4">
       <Fieldset legend="Ekspertyza">
         <FieldGrid cols={3}>
-          <SelectField label="Klient" name="clientId" options={clients} defaultValue={a?.clientId} />
+          {clients && <SelectField label="Klient" name="clientId" options={clients} defaultValue={a?.clientId} />}
           <DateField label="Data" name="appraisalDate" defaultValue={a?.appraisalDate} hint="puste = dziś" />
           <SelectField label="Wyrób" name="itemType" options={ITEM_TYPES} defaultValue={a?.itemType} />
         </FieldGrid>

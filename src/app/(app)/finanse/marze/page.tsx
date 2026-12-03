@@ -5,17 +5,18 @@ import { formatDate, formatPct, formatPln } from "@/lib/format";
 import { requirePermission } from "@/server/auth/dal";
 import { str } from "@/server/common";
 import { marginReport } from "@/server/finance";
+import { seesClients } from "@/server/auth/policy";
 
 export const metadata = { title: "Raport marż" };
 
 export default async function MarginReportPage({ searchParams }: PageProps<"/finanse/marze">) {
-  await requirePermission("finance.read");
+  const user = await requirePermission("finance.read");
   const sp = await searchParams;
   const year = new Date().getFullYear();
   const from = str(sp.od) ?? `${year}-01-01`;
   const to = str(sp.do) ?? `${year + 1}-01-01`;
   const { db } = await getDb();
-  const { orders, bySupplier, skus } = await marginReport(db, from, to);
+  const { orders, bySupplier, skus } = await marginReport(db, from, to, { showClient: seesClients(user) });
   const withRev = orders.filter((o) => o.o.revenueNet !== null);
   const rev = sum(...withRev.map((o) => o.o.revenueNet!));
   const gp = sum(...withRev.map((o) => o.o.grossProfit ?? 0));
@@ -47,7 +48,7 @@ export default async function MarginReportPage({ searchParams }: PageProps<"/fin
             rowHref={(r) => `/zlecenia/${r.o.id}`}
             columns={[
               { key: "n", label: "Zlecenie", render: (r) => r.o.number },
-              { key: "c", label: "Klient", render: (r) => r.client ?? "–" },
+              ...(seesClients(user) ? [{ key: "c", label: "Klient", render: (r: (typeof orders)[number]) => r.client ?? "–" }] : []),
               { key: "d", label: "Realizacja", render: (r) => formatDate(r.o.completedAt ?? r.o.orderDate) },
               { key: "r", label: "Przychód", align: "right", render: (r) => formatPln(r.o.revenueNet) },
               { key: "k", label: "Koszt", align: "right", render: (r) => formatPln(r.o.totalCostNet) },

@@ -1,5 +1,5 @@
 import "server-only";
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { calcSnapshots, clients, quotes, users } from "@/db/schema";
 import { audit } from "./audit";
@@ -32,9 +32,9 @@ export async function saveQuote(
   return row.id;
 }
 
-export async function recentQuotes(db: Db, limit = 50) {
+export async function recentQuotes(db: Db, limit = 50, opts: { showClient?: boolean } = {}) {
   return db
-    .select({ q: quotes, client: clients.name, who: users.email })
+    .select({ q: quotes, client: opts.showClient ? clients.name : sql<string | null>`null`, who: users.email })
     .from(quotes)
     .leftJoin(clients, eq(clients.id, quotes.clientId))
     .leftJoin(users, eq(users.id, quotes.createdBy))

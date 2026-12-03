@@ -4,11 +4,11 @@ import { TICKET_STATUS, options } from "@/lib/labels";
 
 type Opt = { value: string; label: string }[];
 
-export function TicketFields({ t, clients, types, priority }: { t?: typeof serviceTickets.$inferSelect | null; clients: Opt; types: Opt; priority: Opt }) {
+export function TicketFields({ t, clients, types, priority }: { t?: typeof serviceTickets.$inferSelect | null; clients: Opt | null; types: Opt; priority: Opt }) {
   return (
     <div className="space-y-3">
       <FieldGrid cols={3}>
-        <SelectField label="Klient" name="clientId" options={clients} defaultValue={t?.clientId} />
+        {clients && <SelectField label="Klient" name="clientId" options={clients} defaultValue={t?.clientId} />}
         <SelectField label="Typ usługi" name="serviceType" options={types} defaultValue={t?.serviceType} allowEmpty={false} />
         <TextField label="Przedmiot" name="item" defaultValue={t?.item} />
         <SelectField label="Priorytet" name="priority" options={priority} defaultValue={t?.priority} />

@@ -10,6 +10,7 @@ import { todayIso } from "@/domain/workflow";
 import { assertPermission } from "@/server/auth/dal";
 import { formObject, optDate, optDecimal, optText, optUuid, parseForm, runAction } from "@/server/forms";
 import { saveAppraisal } from "@/server/services";
+import { seesClients } from "@/server/auth/policy";
 
 const n = optDecimal.transform((v) => v ?? "0");
 const schema = z.object({
@@ -47,7 +48,7 @@ export async function saveAppraisalAction(id: string | null, _: ActionResult, fd
       user.id,
       id,
       {
-        clientId: d.clientId,
+        clientId: seesClients(user) ? d.clientId : undefined, // bez dostępu do klientów: bez zmiany
         appraisalDate: d.appraisalDate ?? todayIso(),
         itemType: d.itemType,
         description: d.description,

@@ -10,9 +10,9 @@ import { TicketFields } from "../ticket-fields";
 export const metadata = { title: "Nowe zlecenie serwisowe" };
 
 export default async function NewTicketPage() {
-  await requirePermission("service.write");
+  const user = await requirePermission("service.write");
   const { db } = await getDb();
-  const [clients, types, priority] = await Promise.all([clientOptions(db), dictionaryOptions(db, "service_type"), dictionaryOptions(db, "priority")]);
+  const [clients, types, priority] = await Promise.all([clientOptions(db, user), dictionaryOptions(db, "service_type"), dictionaryOptions(db, "priority")]);
   return (
     <>
       <PageHeader title="Nowe zlecenie serwisowe" back={{ href: "/serwis", label: "Serwis" }} />

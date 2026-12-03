@@ -64,15 +64,16 @@ export function serializeAppraisal(r: Awaited<ReturnType<typeof computeAppraisal
 }
 export type AppraisalResultJson = ReturnType<typeof serializeAppraisal>;
 
-export async function listAppraisals(db: Db, f: { q?: string; page: number }) {
+/** showClient: nazwa klienta i szukanie po niej tylko jawnie (seesClients); domyślnie ukryte. */
+export async function listAppraisals(db: Db, f: { q?: string; page: number; showClient?: boolean }) {
   const where: SQL[] = [isNull(appraisals.deletedAt)];
   if (f.q) {
     const p = like(f.q);
-    where.push(or(ilike(appraisals.number, p), ilike(appraisals.description, p), ilike(clients.name, p))!);
+    where.push(or(ilike(appraisals.number, p), ilike(appraisals.description, p), ...(f.showClient ? [ilike(clients.name, p)] : []))!);
   }
   const cond = and(...where);
   const rows = await db
-    .select({ a: appraisals, client: clients.name })
+    .select({ a: appraisals, client: f.showClient ? clients.name : sql<string | null>`null` })
     .from(appraisals)
     .leftJoin(clients, eq(clients.id, appraisals.clientId))
     .where(cond)
@@ -83,20 +84,22 @@ export async function listAppraisals(db: Db, f: { q?: string; page: number }) {
   return { rows, total };
 }
 
-export async function getAppraisal(db: Db, id: string) {
-  const [row] = await db
+export async function getAppraisal(db: Db, id: string, opts: { client: boolean } = { client: false }) {
+  const [found] = await db
     .select({ a: appraisals, client: clients })
     .from(appraisals)
     .leftJoin(clients, eq(clients.id, appraisals.clientId))
     .where(and(eq(appraisals.id, id), isNull(appraisals.deletedAt)));
-  if (!row) return null;
+  if (!found) return null;
+  const row = opts.client ? found : { ...found, client: null };
   const files = await db.select().from(attachments).where(and(eq(attachments.entityType, "appraisal"), eq(attachments.entityId, id)));
   const snap = row.a.snapshotId ? await loadSnapshot(db, row.a.snapshotId) : null;
   return { ...row, files, snapshot: snap };
 }
 
 export type AppraisalRecordInput = {
-  clientId: string | null;
+  /** undefined = bez zmiany (osoba bez dostępu do klientów). */
+  clientId: string | null | undefined;
   appraisalDate: string;
   itemType: string | null;
   description: string | null;
@@ -129,7 +132,8 @@ export async function saveAppraisal(db: Db, userId: string, id: string | null, i
 /* -------------------------------- Serwis -------------------------------- */
 
 export type TicketInput = {
-  clientId: string | null;
+  /** undefined = bez zmiany (osoba bez dostępu do klientów). */
+  clientId: string | null | undefined;
   serviceType: string;
   item: string | null;
   priority: string | null;
@@ -141,17 +145,17 @@ export type TicketInput = {
   notes: string | null;
 };
 
-export async function listTickets(db: Db, f: { q?: string; status?: string; type?: string; page: number }) {
+export async function listTickets(db: Db, f: { q?: string; status?: string; type?: string; page: number; showClient?: boolean }) {
   const where: SQL[] = [isNull(serviceTickets.deletedAt)];
   if (f.q) {
     const p = like(f.q);
-    where.push(or(ilike(serviceTickets.item, p), ilike(serviceTickets.notes, p), ilike(clients.name, p))!);
+    where.push(or(ilike(serviceTickets.item, p), ilike(serviceTickets.notes, p), ...(f.showClient ? [ilike(clients.name, p)] : []))!);
   }
   if (f.status) where.push(eq(serviceTickets.status, f.status as TicketInput["status"]));
   if (f.type) where.push(eq(serviceTickets.serviceType, f.type));
   const cond = and(...where);
   const rows = await db
-    .select({ t: serviceTickets, client: clients.name })
+    .select({ t: serviceTickets, client: f.showClient ? clients.name : sql<string | null>`null` })
     .from(serviceTickets)
     .leftJoin(clients, eq(clients.id, serviceTickets.clientId))
     .where(cond)
@@ -162,13 +166,14 @@ export async function listTickets(db: Db, f: { q?: string; status?: string; type
   return { rows, total };
 }
 
-export async function getTicket(db: Db, id: string) {
-  const [row] = await db
+export async function getTicket(db: Db, id: string, opts: { client: boolean } = { client: false }) {
+  const [found] = await db
     .select({ t: serviceTickets, client: clients })
     .from(serviceTickets)
     .leftJoin(clients, eq(clients.id, serviceTickets.clientId))
     .where(and(eq(serviceTickets.id, id), isNull(serviceTickets.deletedAt)));
-  if (!row) return null;
+  if (!found) return null;
+  const row = opts.client ? found : { ...found, client: null };
   const files = await db.select().from(attachments).where(and(eq(attachments.entityType, "service"), eq(attachments.entityId, id)));
   return { ...row, files };
 }
@@ -187,9 +192,9 @@ export async function saveTicket(db: Db, userId: string, id: string | null, inpu
 
 /* --------------------------------- Skup --------------------------------- */
 
-export async function listBuybacks(db: Db, page: number) {
+export async function listBuybacks(db: Db, page: number, opts: { showClient?: boolean } = {}) {
   const rows = await db
-    .select({ b: goldBuybacks, client: clients.name })
+    .select({ b: goldBuybacks, client: opts.showClient ? clients.name : sql<string | null>`null` })
     .from(goldBuybacks)
     .leftJoin(clients, eq(clients.id, goldBuybacks.clientId))
     .orderBy(desc(goldBuybacks.buybackDate), desc(goldBuybacks.createdAt))
