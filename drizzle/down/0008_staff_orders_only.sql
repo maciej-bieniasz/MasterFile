@@ -1,5 +1,6 @@
 -- Cofnięcie 0008: poprzednie uprawnienia pracowników z wpisów historii zrobionych przez migrację
 -- (diff.migracja = '0008'), potem usunięcie tych wpisów.
+-- UWAGA: nadpisuje uprawnienia tych pracowników zmienione ręcznie po migracji (admin w Ustawieniach).
 UPDATE "users" AS u
 SET "permissions" = ARRAY(SELECT jsonb_array_elements_text(a."diff"->'permissions'->0)),
     "updated_at" = now()
