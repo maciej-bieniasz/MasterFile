@@ -8,16 +8,21 @@ Zasady (dla wszystkich sesji):
 
 ## Do zrobienia
 
-- [ ] Projekty: osobna zakładka „Projekty” (nr ref., nazwa, opis, link do Dysku, projektant); zlecenie wybiera projekt z listy; karta projektu pokazuje wszystkie zlecenia i klientów — WSTRZYMANE: projekt to NIE nr z kolumny G; czeka na opis, czym jest projekt i skąd go brać. Klient zawsze najpierw w zakładce Klienci (bez dodawania z formularza zlecenia)
-- [ ] Ograniczenia CHECK w bazie (kwoty ≥ 0, VAT 0–1, próba ∈ {585, 750, 950}), fx_rate > 0; ujednolicić skalę kursu: import liczy 6 miejsc, kolumna ma numeric(14,4) + migracja z plikiem „w dół”
 - [ ] Przenieść logikę z gałęzi feature/uprawnienia (role pracowników, przypisywanie zadań) do nowej aplikacji
 - [ ] Walidacja Zod na pozostałych granicach: rok z URL (finanse/pnl, finanse/koszty, api/eksport) i z `fd.get("year")` w import/actions.ts; `pieces`, `repeatMonths`, `sortOrder` jako int w Zod (dziś Math.round(Number) po cichu zaokrągla „1.5” do 2); ustawienia/actions.ts:29 `Number(value) <= 0`
 - [ ] Import: rok numeracji z `new Date().toISOString()` (UTC) w commit.ts:121 i :325 → todayIso() (Europe/Warsaw); `r.num` – napisy z separatorem tysięcy („1.234,56”) obcinane do „1.234”: odrzucać z ostrzeżeniem
 - [ ] VAT 23% wpisany na sztywno (finance.ts:84, finanse/marze, serwis/actions, import) → jedna stała / netFromGross
+- [ ] Walidacja zakresów w formularzach zgodna z CHECK (dziś błędna wartość daje komunikat z bazy): `optNonNeg`/`optPositive` w forms.ts dla kwot, mas i kursów (kamienie, dostawcy, zlecenia, portal, produkty, serwis, ekspertyzy, skup złota – tam migawka zapisuje się przed błędem); VAT kosztów stałych (finanse/actions.ts:17) przez optVatRate; kurs ręczny max 4 miejsca; formularz reguł marży: od ≤ do
+- [ ] Import: wartości łamiące CHECK (ujemne masy/ceny, mnożnik 0, kurs zaokrąglony do 0 przy małym C i dużym D) → null + ostrzeżenie zamiast wycofania całego importu; najlepiej walidacja już w dry-run
+- [ ] Sprawdzić stare dane wobec ograniczeń z 0005 (NOT VALID): zapytania liczące naruszenia, poprawa danych, potem migracja VALIDATE CONSTRAINT (do czasu poprawy edycja złego wiersza się nie zapisze)
+- [ ] Dodatkowe ograniczenia do decyzji: workshop_orders.metal_cost ≥ 0, products.total_cost_net ≥ 0, gold_buybacks.buy_ratio w (0, 1], cost_lines: waluta ⇔ kurs; czy przychód serwisu może być ujemny (zwrot)?
 - [ ] Wyświetlanie i eksport przez Number (format.ts, export.ts toNum, porównania zera na stronach) – niskie ryzyko, do decimal przy okazji
+- [ ] Projekty: osobna zakładka „Projekty” (nr ref., nazwa, opis, link do Dysku, projektant); zlecenie wybiera projekt z listy; karta projektu pokazuje wszystkie zlecenia i klientów — WSTRZYMANE: projekt to NIE nr z kolumny G; czeka na opis, czym jest projekt i skąd go brać. Klient zawsze najpierw w zakładce Klienci (bez dodawania z formularza zlecenia)
 
 ## Zrobione
 
 - [x] 2026-12-03 Środowisko jakości: CLAUDE.md, hooki, data-reviewer, CI, cotygodniowe testy
 - [x] 2026-12-03 Kod na GitHubie: gałąź feature/nowa-aplikacja
 - [x] 2026-12-03 Kwoty bez float: netFromGross/moneyDiff/ratio w domain/decimal (testy + property), import, server actions, eksport P&L; VAT 0–1 w formularzach; zerowy kurs w imporcie; gałąź feature/kwoty-decimal
+
+- [x] 2026-12-03 Ograniczenia CHECK w bazie (migracja 0005, NOT VALID, plik „w dół”, testy); kurs w imporcie 4 miejsca; rozdział kosztu zakupu bez ujemnych groszy (splitAmount) i w transakcji; reguły marży w transakcji; czytelny komunikat przy naruszeniu ograniczenia; gałąź feature/ograniczenia-bazy

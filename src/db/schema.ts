@@ -5,6 +5,7 @@
  */
 import { sql } from "drizzle-orm";
 import {
+  check,
   boolean,
   date,
   index,
@@ -153,15 +154,21 @@ export const clients = pgTable(
   ],
 );
 
-export const suppliers = pgTable("suppliers", {
-  id: id(),
-  name: text("name").notNull().unique(),
-  defaultCurrency: currencyEnum("default_currency").notNull().default("USD"),
-  defaultShippingFee: money("default_shipping_fee"),
-  notes: text("notes"),
-  createdAt: createdAt(),
-  updatedAt: updatedAt(),
-});
+export const suppliers = pgTable(
+  "suppliers",
+  {
+    id: id(),
+    name: text("name").notNull().unique(),
+    defaultCurrency: currencyEnum("default_currency").notNull().default("USD"),
+    defaultShippingFee: money("default_shipping_fee"),
+    notes: text("notes"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check("suppliers_default_shipping_fee_check", sql`${t.defaultShippingFee} >= 0`),
+  ],
+);
 
 export const contractors = pgTable("contractors", {
   id: id(),
@@ -191,7 +198,10 @@ export const marketRates = pgTable(
     fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull().defaultNow(),
     createdBy: uuid("created_by"),
   },
-  (t) => [uniqueIndex("market_rates_kind_date_source").on(t.kind, t.rateDate, t.source)],
+  (t) => [
+    uniqueIndex("market_rates_kind_date_source").on(t.kind, t.rateDate, t.source),
+    check("market_rates_value_check", sql`${t.value} > 0`),
+  ],
 );
 
 export const marginRuleSets = pgTable("margin_rule_sets", {
@@ -202,19 +212,25 @@ export const marginRuleSets = pgTable("margin_rule_sets", {
   createdAt: createdAt(),
 });
 
-export const marginRules = pgTable("margin_rules", {
-  id: id(),
-  ruleSetId: uuid("rule_set_id")
-    .notNull()
-    .references(() => marginRuleSets.id, { onDelete: "cascade" }),
-  category: stoneKindEnum("category").notNull(),
-  caratFrom: numeric("carat_from", { precision: 10, scale: 4 }),
-  caratTo: numeric("carat_to", { precision: 10, scale: 4 }),
-  multiplier: rate("multiplier").notNull(),
-  multiplierB2b1to10: rate("multiplier_b2b_1_10"),
-  multiplierB2b11to50: rate("multiplier_b2b_11_50"),
-  multiplierB2b51plus: rate("multiplier_b2b_51_plus"),
-});
+export const marginRules = pgTable(
+  "margin_rules",
+  {
+    id: id(),
+    ruleSetId: uuid("rule_set_id")
+      .notNull()
+      .references(() => marginRuleSets.id, { onDelete: "cascade" }),
+    category: stoneKindEnum("category").notNull(),
+    caratFrom: numeric("carat_from", { precision: 10, scale: 4 }),
+    caratTo: numeric("carat_to", { precision: 10, scale: 4 }),
+    multiplier: rate("multiplier").notNull(),
+    multiplierB2b1to10: rate("multiplier_b2b_1_10"),
+    multiplierB2b11to50: rate("multiplier_b2b_11_50"),
+    multiplierB2b51plus: rate("multiplier_b2b_51_plus"),
+  },
+  (t) => [
+    check("margin_rules_values_check", sql`${t.multiplier} > 0 and ${t.multiplierB2b1to10} > 0 and ${t.multiplierB2b11to50} > 0 and ${t.multiplierB2b51plus} > 0 and ${t.caratFrom} >= 0 and ${t.caratTo} >= 0 and ${t.caratFrom} <= ${t.caratTo}`),
+  ],
+);
 
 /** Migawka parametrów użytych w wyliczeniu (FR-13). */
 export const calcSnapshots = pgTable("calc_snapshots", {
@@ -235,29 +251,36 @@ export const settings = pgTable("settings", {
 
 /* --------------------- Kamienie i zakupy (FR-30..36) ----------------- */
 
-export const stonePurchases = pgTable("stone_purchases", {
-  id: id(),
-  supplierId: uuid("supplier_id").references(() => suppliers.id),
-  supplierOrderNo: text("supplier_order_no"),
-  purchaseDate: date("purchase_date"),
-  currency: currencyEnum("currency").notNull(),
-  price: money("price").notNull(),
-  shippingFee: money("shipping_fee").notNull().default("0"),
-  fxRate: rate("fx_rate").notNull(),
-  fxSource: rateSourceEnum("fx_source").notNull(),
-  costPln: money("cost_pln").notNull(),
-  paymentStatus: paymentStatusEnum("payment_status"),
-  paymentAccount: text("payment_account"),
-  deliveryStatus: deliveryStatusEnum("delivery_status"),
-  settlementCode: text("settlement_code"),
-  /** [{ type: "proforma" | "invoice", number }] */
-  documents: jsonb("documents").$type<{ type: string; number: string }[]>().notNull().default([]),
-  notes: text("notes"),
-  importSource: importSource(),
-  createdAt: createdAt(),
-  updatedAt: updatedAt(),
-  deletedAt: deletedAt(),
-});
+export const stonePurchases = pgTable(
+  "stone_purchases",
+  {
+    id: id(),
+    supplierId: uuid("supplier_id").references(() => suppliers.id),
+    supplierOrderNo: text("supplier_order_no"),
+    purchaseDate: date("purchase_date"),
+    currency: currencyEnum("currency").notNull(),
+    price: money("price").notNull(),
+    shippingFee: money("shipping_fee").notNull().default("0"),
+    fxRate: rate("fx_rate").notNull(),
+    fxSource: rateSourceEnum("fx_source").notNull(),
+    costPln: money("cost_pln").notNull(),
+    paymentStatus: paymentStatusEnum("payment_status"),
+    paymentAccount: text("payment_account"),
+    deliveryStatus: deliveryStatusEnum("delivery_status"),
+    settlementCode: text("settlement_code"),
+    /** [{ type: "proforma" | "invoice", number }] */
+    documents: jsonb("documents").$type<{ type: string; number: string }[]>().notNull().default([]),
+    notes: text("notes"),
+    importSource: importSource(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    deletedAt: deletedAt(),
+  },
+  (t) => [
+    check("stone_purchases_amounts_check", sql`${t.price} >= 0 and ${t.shippingFee} >= 0 and ${t.costPln} >= 0`),
+    check("stone_purchases_fx_rate_check", sql`${t.fxRate} > 0`),
+  ],
+);
 
 export const workshopOrders = pgTable(
   "workshop_orders",
@@ -307,7 +330,13 @@ export const workshopOrders = pgTable(
     updatedAt: updatedAt(),
     deletedAt: deletedAt(),
   },
-  (t) => [index("workshop_orders_client").on(t.clientId), index("workshop_orders_status").on(t.status)],
+  (t) => [
+    index("workshop_orders_client").on(t.clientId),
+    index("workshop_orders_status").on(t.status),
+    check("workshop_orders_alloy_check", sql`${t.alloy} in (585, 750, 950)`),
+    check("workshop_orders_vat_rate_check", sql`${t.vatRate} between 0 and 1`),
+    check("workshop_orders_weights_check", sql`${t.mainStoneCarat} >= 0 and ${t.sideStonesCarat} >= 0 and ${t.castingGrams} >= 0 and ${t.finishedGrams} >= 0`),
+  ],
 );
 
 export const stones = pgTable(
@@ -342,25 +371,36 @@ export const stones = pgTable(
     updatedAt: updatedAt(),
     deletedAt: deletedAt(),
   },
-  (t) => [index("stones_order").on(t.orderId), index("stones_purchase").on(t.purchaseId)],
+  (t) => [
+    index("stones_order").on(t.orderId),
+    index("stones_purchase").on(t.purchaseId),
+    check("stones_pieces_check", sql`${t.pieces} >= 1`),
+    check("stones_amounts_check", sql`${t.carat} >= 0 and ${t.costPln} >= 0`),
+  ],
 );
 
-export const stoneSales = pgTable("stone_sales", {
-  id: id(),
-  stoneId: uuid("stone_id")
-    .notNull()
-    .references(() => stones.id),
-  clientId: uuid("client_id").references(() => clients.id),
-  saleDate: date("sale_date"),
-  revenueNet: money("revenue_net").notNull(),
-  vatRate: numeric("vat_rate", { precision: 5, scale: 4 }).notNull().default("0.23"),
-  profit: money("profit"),
-  settlementCode: text("settlement_code"),
-  invoiceNo: text("invoice_no"),
-  importSource: importSource(),
-  createdAt: createdAt(),
-  updatedAt: updatedAt(),
-});
+export const stoneSales = pgTable(
+  "stone_sales",
+  {
+    id: id(),
+    stoneId: uuid("stone_id")
+      .notNull()
+      .references(() => stones.id),
+    clientId: uuid("client_id").references(() => clients.id),
+    saleDate: date("sale_date"),
+    revenueNet: money("revenue_net").notNull(),
+    vatRate: numeric("vat_rate", { precision: 5, scale: 4 }).notNull().default("0.23"),
+    profit: money("profit"),
+    settlementCode: text("settlement_code"),
+    invoiceNo: text("invoice_no"),
+    importSource: importSource(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check("stone_sales_vat_rate_check", sql`${t.vatRate} between 0 and 1`),
+  ],
+);
 
 /* ------------------------ Zlecenia pracowni (FR-40..53) -------------- */
 
@@ -402,47 +442,62 @@ export const costLines = pgTable(
     auto: boolean("auto").notNull().default(false),
     createdAt: createdAt(),
   },
-  (t) => [index("cost_lines_owner").on(t.owner, t.ownerId)],
+  (t) => [
+    index("cost_lines_owner").on(t.owner, t.ownerId),
+    check("cost_lines_fx_rate_check", sql`${t.fxRate} > 0`),
+  ],
 );
 
 /* ----------------------- Biżuteria na sprzedaż (FR-70..73) ----------- */
 
-export const products = pgTable("products", {
-  id: id(),
-  sku: text("sku").unique(),
-  name: text("name").notNull(),
-  marketingName: text("marketing_name"),
-  productType: text("product_type"),
-  collection: text("collection"),
-  priceTier: text("price_tier"),
-  goldColor: text("gold_color"),
-  size: text("size"),
-  gold585Grams: weight("gold_585_grams"),
-  gold750Grams: weight("gold_750_grams"),
-  onWebsite: boolean("on_website").notNull().default(false),
-  links: jsonb("links").$type<{ label: string; url: string }[]>().notNull().default([]),
-  status: productStatusEnum("status").notNull().default("in_stock"),
-  soldToClientId: uuid("sold_to_client_id").references(() => clients.id),
-  soldAt: date("sold_at"),
-  salePriceGross: money("sale_price_gross"),
-  targetMarginMultiplier: rate("target_margin_multiplier"),
-  totalCostNet: money("total_cost_net"),
-  snapshotId: uuid("snapshot_id").references(() => calcSnapshots.id),
-  importSource: importSource(),
-  createdAt: createdAt(),
-  updatedAt: updatedAt(),
-  deletedAt: deletedAt(),
-});
+export const products = pgTable(
+  "products",
+  {
+    id: id(),
+    sku: text("sku").unique(),
+    name: text("name").notNull(),
+    marketingName: text("marketing_name"),
+    productType: text("product_type"),
+    collection: text("collection"),
+    priceTier: text("price_tier"),
+    goldColor: text("gold_color"),
+    size: text("size"),
+    gold585Grams: weight("gold_585_grams"),
+    gold750Grams: weight("gold_750_grams"),
+    onWebsite: boolean("on_website").notNull().default(false),
+    links: jsonb("links").$type<{ label: string; url: string }[]>().notNull().default([]),
+    status: productStatusEnum("status").notNull().default("in_stock"),
+    soldToClientId: uuid("sold_to_client_id").references(() => clients.id),
+    soldAt: date("sold_at"),
+    salePriceGross: money("sale_price_gross"),
+    targetMarginMultiplier: rate("target_margin_multiplier"),
+    totalCostNet: money("total_cost_net"),
+    snapshotId: uuid("snapshot_id").references(() => calcSnapshots.id),
+    importSource: importSource(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    deletedAt: deletedAt(),
+  },
+  (t) => [
+    check("products_amounts_check", sql`${t.gold585Grams} >= 0 and ${t.gold750Grams} >= 0 and ${t.salePriceGross} >= 0 and ${t.targetMarginMultiplier} > 0`),
+  ],
+);
 
-export const priceHistory = pgTable("price_history", {
-  id: id(),
-  productId: uuid("product_id")
-    .notNull()
-    .references(() => products.id, { onDelete: "cascade" }),
-  priceGross: money("price_gross").notNull(),
-  validFrom: date("valid_from").notNull(),
-  reason: text("reason"),
-});
+export const priceHistory = pgTable(
+  "price_history",
+  {
+    id: id(),
+    productId: uuid("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    priceGross: money("price_gross").notNull(),
+    validFrom: date("valid_from").notNull(),
+    reason: text("reason"),
+  },
+  (t) => [
+    check("price_history_price_gross_check", sql`${t.priceGross} >= 0`),
+  ],
+);
 
 /* ----------------------- Wyceny, ekspertyzy, serwis ------------------ */
 
@@ -460,55 +515,73 @@ export const quotes = pgTable("quotes", {
   createdAt: createdAt(),
 });
 
-export const appraisals = pgTable("appraisals", {
-  id: id(),
-  number: text("number").notNull().unique(),
-  clientId: uuid("client_id").references(() => clients.id),
-  appraisalDate: date("appraisal_date"),
-  itemType: text("item_type"),
-  description: text("description"),
-  inputs: jsonb("inputs").notNull().default({}),
-  result: jsonb("result").notNull().default({}),
-  finalValue: money("final_value"),
-  finalValueReason: text("final_value_reason"),
-  fee: money("fee"),
-  snapshotId: uuid("snapshot_id").references(() => calcSnapshots.id),
-  importSource: importSource(),
-  createdAt: createdAt(),
-  updatedAt: updatedAt(),
-  deletedAt: deletedAt(),
-});
+export const appraisals = pgTable(
+  "appraisals",
+  {
+    id: id(),
+    number: text("number").notNull().unique(),
+    clientId: uuid("client_id").references(() => clients.id),
+    appraisalDate: date("appraisal_date"),
+    itemType: text("item_type"),
+    description: text("description"),
+    inputs: jsonb("inputs").notNull().default({}),
+    result: jsonb("result").notNull().default({}),
+    finalValue: money("final_value"),
+    finalValueReason: text("final_value_reason"),
+    fee: money("fee"),
+    snapshotId: uuid("snapshot_id").references(() => calcSnapshots.id),
+    importSource: importSource(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    deletedAt: deletedAt(),
+  },
+  (t) => [
+    check("appraisals_amounts_check", sql`${t.finalValue} >= 0 and ${t.fee} >= 0`),
+  ],
+);
 
-export const serviceTickets = pgTable("service_tickets", {
-  id: id(),
-  clientId: uuid("client_id").references(() => clients.id),
-  serviceType: text("service_type").notNull(),
-  item: text("item"),
-  priority: text("priority"),
-  status: ticketStatusEnum("status").notNull().default("todo"),
-  receivedAt: date("received_at"),
-  deadline: date("deadline"),
-  revenueNet: money("revenue_net"),
-  payout: money("payout"),
-  notes: text("notes"),
-  importSource: importSource(),
-  createdAt: createdAt(),
-  updatedAt: updatedAt(),
-  deletedAt: deletedAt(),
-});
+export const serviceTickets = pgTable(
+  "service_tickets",
+  {
+    id: id(),
+    clientId: uuid("client_id").references(() => clients.id),
+    serviceType: text("service_type").notNull(),
+    item: text("item"),
+    priority: text("priority"),
+    status: ticketStatusEnum("status").notNull().default("todo"),
+    receivedAt: date("received_at"),
+    deadline: date("deadline"),
+    revenueNet: money("revenue_net"),
+    payout: money("payout"),
+    notes: text("notes"),
+    importSource: importSource(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    deletedAt: deletedAt(),
+  },
+  (t) => [
+    check("service_tickets_payout_check", sql`${t.payout} >= 0`),
+  ],
+);
 
-export const goldBuybacks = pgTable("gold_buybacks", {
-  id: id(),
-  clientId: uuid("client_id").references(() => clients.id),
-  buybackDate: date("buyback_date").notNull(),
-  lines: jsonb("lines").$type<{ fineness: number; grams: string }[]>().notNull(),
-  fineGrams: weight("fine_grams").notNull(),
-  pricePerGram: money("price_per_gram").notNull(),
-  buyRatio: rate("buy_ratio").notNull(),
-  totalPaid: money("total_paid").notNull(),
-  snapshotId: uuid("snapshot_id").references(() => calcSnapshots.id),
-  createdAt: createdAt(),
-});
+export const goldBuybacks = pgTable(
+  "gold_buybacks",
+  {
+    id: id(),
+    clientId: uuid("client_id").references(() => clients.id),
+    buybackDate: date("buyback_date").notNull(),
+    lines: jsonb("lines").$type<{ fineness: number; grams: string }[]>().notNull(),
+    fineGrams: weight("fine_grams").notNull(),
+    pricePerGram: money("price_per_gram").notNull(),
+    buyRatio: rate("buy_ratio").notNull(),
+    totalPaid: money("total_paid").notNull(),
+    snapshotId: uuid("snapshot_id").references(() => calcSnapshots.id),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    check("gold_buybacks_amounts_check", sql`${t.fineGrams} >= 0 and ${t.pricePerGram} >= 0 and ${t.buyRatio} >= 0 and ${t.totalPaid} >= 0`),
+  ],
+);
 
 /* ----------------------------- Finanse ------------------------------- */
 
@@ -525,7 +598,10 @@ export const fixedCosts = pgTable(
     importSource: importSource(),
     createdAt: createdAt(),
   },
-  (t) => [index("fixed_costs_month").on(t.month)],
+  (t) => [
+    index("fixed_costs_month").on(t.month),
+    check("fixed_costs_vat_rate_check", sql`${t.vatRate} between 0 and 1`),
+  ],
 );
 
 export const manualPnlEntries = pgTable("manual_pnl_entries", {
@@ -555,7 +631,10 @@ export const attachments = pgTable(
     uploadedBy: uuid("uploaded_by").references(() => users.id),
     createdAt: createdAt(),
   },
-  (t) => [index("attachments_entity").on(t.entityType, t.entityId)],
+  (t) => [
+    index("attachments_entity").on(t.entityType, t.entityId),
+    check("attachments_size_check", sql`${t.size} >= 0`),
+  ],
 );
 
 export const auditLog = pgTable(

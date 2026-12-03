@@ -9,6 +9,8 @@ import { createClient, findDuplicates } from "./clients";
 import { setManualRate } from "./market/service";
 import { addCostLine, createOrder, getOrder, recalcOrder, updateStage } from "./orders";
 import { addStoneToPurchase, createPurchase, sellStone } from "./stones";
+import { createRuleSet } from "./admin";
+import { marginRuleSets } from "@/db/schema";
 
 let h: DbHandle;
 let userId: string;
@@ -127,6 +129,20 @@ describe("zakupy, kamienie i zlecenia", () => {
     expect(costs).toEqual(["1353.32", "2706.64"]);
   });
 
+  it("rozdział kosztu: suma = koszt zakupu, żaden kamień nie dostaje ujemnego grosza", async () => {
+    const p = await createPurchase(
+      h.db,
+      userId,
+      { supplierId: null, supplierOrderNo: "A-2", purchaseDate: "2026-12-01", currency: "PLN", price: "100.01", shippingFee: "0", fxRate: "1", fxSource: "manual", paymentStatus: "to_pay", paymentAccount: null, deliveryStatus: null, settlementCode: null, documents: [], notes: null },
+      { ...stone, certificateNo: null },
+    );
+    await addStoneToPurchase(h.db, userId, p.id, { ...stone, certificateNo: null, description: "drugi 1 ct" });
+    await addStoneToPurchase(h.db, userId, p.id, { ...stone, carat: null, certificateNo: null, description: "bez masy" });
+    const costs = (await h.db.select().from(stones).where(eq(stones.purchaseId, p.id))).map((x) => x.costPln!);
+    expect(costs.every((c) => !c.startsWith("-"))).toBe(true);
+    expect(costs.reduce((a, c) => a + Math.round(Number(c) * 100), 0)).toBe(10001); // grosze (liczby całkowite)
+  });
+
   it("zlecenie: koszt metalu z migawki, kamień z magazynu jako koszt, GP i GM%", async () => {
     const o = await createOrder(h.db, userId, baseOrder);
     expect(o.number).toBe("PR-2026-0001");
@@ -196,5 +212,15 @@ describe("portal podwykonawcy", () => {
     await expect(contractorUpdateStage(h.db, userId, c2.id, st.id, "done", null)).rejects.toThrow();
     await contractorUpdateStage(h.db, userId, c1.id, st.id, "done", "gotowe");
     expect((await getOrder(h.db, o.id))!.o.status).toBe("done");
+  });
+});
+
+describe("reguły marży", () => {
+  it("niepoprawna reguła (mnożnik 0) nie zostawia pustej wersji", async () => {
+    const before = (await h.db.select().from(marginRuleSets)).length;
+    await expect(
+      createRuleSet(h.db, userId, { version: "test-zly", validFrom: "2026-12-02", note: null, rules: [{ category: "lab", caratFrom: null, caratTo: null, multiplier: "0" }] } as Parameters<typeof createRuleSet>[2]),
+    ).rejects.toThrow();
+    expect(await h.db.select().from(marginRuleSets)).toHaveLength(before);
   });
 });

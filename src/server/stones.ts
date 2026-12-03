@@ -1,8 +1,8 @@
 import "server-only";
 import { and, asc, count, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
-import type { Db } from "@/db/client";
+import { inTransaction, type Db } from "@/db/client";
 import { attachments, clients, stonePurchases, stoneSales, stones, suppliers, workshopOrders } from "@/db/schema";
-import { dec, sum } from "@/domain/decimal";
+import { dec, splitAmount } from "@/domain/decimal";
 import { stonePurchaseCostPln, stoneSaleProfit } from "@/domain/pricing";
 import { normalizeCertificate } from "@/domain/text";
 import { audit } from "./audit";
@@ -110,7 +110,10 @@ export async function getPurchase(db: Db, id: string) {
   return { ...row, stones: list, files };
 }
 
-export async function createPurchase(db: Db, userId: string, input: PurchaseInput, stone: StoneInput) {
+export const createPurchase = (db: Db, userId: string, input: PurchaseInput, stone: StoneInput) =>
+  inTransaction(db, (tx) => createPurchaseTx(tx, userId, input, stone));
+
+async function createPurchaseTx(db: Db, userId: string, input: PurchaseInput, stone: StoneInput) {
   const costPln = stonePurchaseCostPln(input).toFixed(2);
   const [p] = await db.insert(stonePurchases).values({ ...input, costPln }).returning();
   const [s] = await db
@@ -121,7 +124,10 @@ export async function createPurchase(db: Db, userId: string, input: PurchaseInpu
   return p;
 }
 
-export async function updatePurchase(db: Db, userId: string, id: string, input: PurchaseInput) {
+export const updatePurchase = (db: Db, userId: string, id: string, input: PurchaseInput) =>
+  inTransaction(db, (tx) => updatePurchaseTx(tx, userId, id, input));
+
+async function updatePurchaseTx(db: Db, userId: string, id: string, input: PurchaseInput) {
   const [before] = await db.select().from(stonePurchases).where(eq(stonePurchases.id, id));
   if (!before) throw new Error("Nie znaleziono zakupu.");
   const costPln = stonePurchaseCostPln(input).toFixed(2);
@@ -135,27 +141,25 @@ export async function updatePurchase(db: Db, userId: string, id: string, input: 
  * Rozdziela koszt zakupu na kamienie: jeden kamień → cały koszt,
  * kilka → proporcjonalnie do masy (ct × szt.), a bez mas → po równo.
  */
-export async function allocatePurchaseCost(db: Db, purchaseId: string) {
+export const allocatePurchaseCost = (db: Db, purchaseId: string) => inTransaction(db, (tx) => allocatePurchaseCostTx(tx, purchaseId));
+
+async function allocatePurchaseCostTx(db: Db, purchaseId: string) {
   const [p] = await db.select().from(stonePurchases).where(eq(stonePurchases.id, purchaseId));
   const list = await db.select().from(stones).where(and(eq(stones.purchaseId, purchaseId), isNull(stones.deletedAt)));
   if (!list.length) return;
   const weights = list.map((s) => (s.carat ? dec(s.carat).mul(s.pieces) : dec(0)));
-  const totalW = sum(...weights);
-  const total = dec(p.costPln);
-  let allocated = dec(0);
+  const shares = splitAmount(p.costPln, weights);
   for (let i = 0; i < list.length; i++) {
-    const share =
-      i === list.length - 1
-        ? total.minus(allocated)
-        : (totalW.isZero() ? total.div(list.length) : total.mul(weights[i]).div(totalW)).toDecimalPlaces(2);
-    allocated = allocated.plus(share);
-    await db.update(stones).set({ costPln: share.toFixed(2) }).where(eq(stones.id, list[i].id));
+    await db.update(stones).set({ costPln: shares[i] }).where(eq(stones.id, list[i].id));
   }
   const orders = new Set(list.map((s) => s.orderId).filter(Boolean) as string[]);
   for (const o of orders) await recalcOrder(db, o);
 }
 
-export async function addStoneToPurchase(db: Db, userId: string, purchaseId: string, stone: StoneInput) {
+export const addStoneToPurchase = (db: Db, userId: string, purchaseId: string, stone: StoneInput) =>
+  inTransaction(db, (tx) => addStoneToPurchaseTx(tx, userId, purchaseId, stone));
+
+async function addStoneToPurchaseTx(db: Db, userId: string, purchaseId: string, stone: StoneInput) {
   const [s] = await db.insert(stones).values({ ...stone, certificateNo: certKey(stone.certificateNo), purchaseId }).returning();
   await allocatePurchaseCost(db, purchaseId);
   await audit(db, { userId, entityType: "purchase", entityId: purchaseId, action: "update", diff: { addedStone: s.id } });

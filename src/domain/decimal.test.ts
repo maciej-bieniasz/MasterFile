@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { Decimal, dec, moneyDiff, netFromGross, ratio } from "./decimal";
+import { Decimal, dec, moneyDiff, netFromGross, ratio, splitAmount } from "./decimal";
 
 /** Kwota jako napis z dokładnie `dp` miejscami po przecinku (bez float). */
 const amount = (max: bigint, dp = 2) =>
@@ -100,3 +100,37 @@ describe("ratio – udział (marża)", () => {
     );
   });
 });
+
+describe("splitAmount – rozdział kwoty wg wag (metoda największej reszty)", () => {
+  it("nie daje ujemnego udziału przy zaokrągleniach (100,01 na 1 ct, 1 ct, brak masy)", () => {
+    expect(splitAmount("100.01", ["1", "1", "0"])).toEqual(["50.01", "50.00", "0.00"]);
+  });
+  it("bez wag → po równo, reszta groszy od pierwszego", () => {
+    expect(splitAmount("100", ["0", "0", "0"])).toEqual(["33.34", "33.33", "33.33"]);
+  });
+  it("jeden element dostaje całość; pusta lista → pusta", () => {
+    expect(splitAmount("4059.96", ["1"])).toEqual(["4059.96"]);
+    expect(splitAmount("10", [])).toEqual([]);
+  });
+  it("proporcjonalnie do masy", () => {
+    expect(splitAmount("4059.96", ["1", "0.5"])).toEqual(["2706.64", "1353.32"]);
+  });
+  it("property: suma = kwota co do grosza, udziały ≥ 0 i różnią się od dokładnego udziału < 1 gr", () => {
+    const weight = fc.oneof(fc.constant("0"), amount(BigInt("100000"), 3));
+    fc.assert(
+      fc.property(amount(BigInt("100000000000")), fc.array(weight, { minLength: 1, maxLength: 12 }), (total, ws) => {
+        const parts = splitAmount(total, ws);
+        expect(parts).toHaveLength(ws.length);
+        expect(sumAll(parts).toFixed(2)).toBe(dec(total).toFixed(2));
+        const tw = sumAll(ws);
+        parts.forEach((x, i) => {
+          expect(dec(x).gte(0)).toBe(true);
+          const exact = tw.isZero() ? dec(total).div(ws.length) : dec(total).mul(ws[i]).div(tw);
+          expect(dec(x).minus(exact).abs().lt("0.01")).toBe(true);
+        });
+      }),
+    );
+  });
+});
+
+const sumAll = (xs: string[]) => xs.reduce((a, x) => a.plus(x), dec(0));

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-const { optVatRate } = await import("./forms");
+const { optVatRate, runAction } = await import("./forms");
 
 describe("optVatRate – stawka VAT z formularza", () => {
   it("puste pole → domyślne 23%", () => {
@@ -15,5 +15,19 @@ describe("optVatRate – stawka VAT z formularza", () => {
   });
   it("odrzuca ujemne, > 1 (np. „23” zamiast 0,23) i tekst", () => {
     for (const v of ["-1", "-0.5", "1.01", "23", "abc"]) expect(optVatRate.safeParse(v).success, v).toBe(false);
+  });
+});
+
+describe("runAction – błędy bazy", () => {
+  it("naruszenie CHECK (23514) → czytelny komunikat bez treści SQL", async () => {
+    const err = Object.assign(new Error('Failed query: insert into "stones" ("cost_pln") values ($1) params: -1'), {
+      cause: { code: "23514", constraint: "stones_amounts_check" },
+    });
+    const r = await runAction(async () => {
+      throw err;
+    });
+    expect(r.error).toBeDefined();
+    expect(r.error).not.toMatch(/Failed query|insert|params/);
+    expect(r.error).toMatch(/niedozwolon|zakres/i);
   });
 });

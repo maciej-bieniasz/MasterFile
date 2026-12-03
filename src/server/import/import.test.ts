@@ -37,7 +37,7 @@ describe("import arkusza", () => {
     expect(JSON.stringify(sum)).not.toContain("PRYWATNE");
     expect(sum.counts).toMatchObject({ zlecenia: 2, zakupyKamieni: 2, sprzedazeKamieni: 1, kosztyStale: 2 });
     expect(st.orders[0]).toMatchObject({ status: "in_production", currentStage: "setting", purchaseType: "engagement", stoneCostMissing: true });
-    expect(st.purchases[0]).toMatchObject({ currency: "USD", fxRate: "3.700000", stone: { kind: "lab", forOrder: true, certificateNo: "IGI LG100200300" } });
+    expect(st.purchases[0]).toMatchObject({ currency: "USD", fxRate: "3.7000", stone: { kind: "lab", forOrder: true, certificateNo: "IGI LG100200300" } });
     expect(st.purchases[1].sale).toMatchObject({ revenueNet: "900", profit: "530" });
   });
 
@@ -93,7 +93,7 @@ describe("import arkusza", () => {
 
     expect(st.orders[0].grossProfit).toBe("99999999999999.98");
     expect(st.purchases[0].costPln).toBe("1.01");
-    expect(st.purchases[1]).toMatchObject({ costPln: "1.00", fxRate: "4.100000", currency: "EUR" }); // 0,245 × 4,1 = 1,0045 → 1,00
+    expect(st.purchases[1]).toMatchObject({ costPln: "1.00", fxRate: "4.1000", currency: "EUR" }); // 0,245 × 4,1 = 1,0045 → 1,00
     expect(st.tickets[0].revenueNet).toBe("0.04");
     expect(st.appraisals[0].inputs.stonesUsd).toBe("1.01");
     expect(st.appraisals[0].inputs.marginPct).toBe("0.575");
@@ -115,10 +115,10 @@ describe("import arkusza", () => {
     set(s26, 5, { B: new Date("2026-02-22"), C: { formula: "D5*$C$1", result: undefined } as ExcelJS.CellValue, D: 100, L: "Dostawca", M: "zapłacone", P: "Round 0.3ct", U: "zrealizowane" });
     const st = await parseWorkbook(Buffer.from(await wb.xlsx.writeBuffer()), { year: 2026 });
     expect(st.purchases[0].costPln).toBe("12345678901.23");
-    expect(st.purchases[1].fxRate).not.toBe("0.000000");
+    expect(st.purchases[1].fxRate).not.toBe("0.0000");
     expect(Number(st.purchases[1].fxRate)).toBeGreaterThan(0);
     expect(st.warnings.some((w) => w.cell === "C4")).toBe(true);
-    expect(st.purchases[2]).toMatchObject({ currency: "USD", fxRate: "4.050000", costPln: "405.00" }); // 4,05 to jeszcze USD
+    expect(st.purchases[2]).toMatchObject({ currency: "USD", fxRate: "4.0500", costPln: "405.00" }); // 4,05 to jeszcze USD
   });
 
   it("zapis: marża 0 to 0 (nie brak), marża ≥ 100 → brak, zysk sprzedaży kamienia ujemny co do grosza", async () => {

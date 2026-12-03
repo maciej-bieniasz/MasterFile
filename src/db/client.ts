@@ -9,6 +9,9 @@ import * as schema from "./schema";
 
 export type Db = PgDatabase<PgQueryResultHKT, typeof schema>;
 
+/** Operacja wieloetapowa w jednej transakcji (zagnieżdżona → savepoint): błąd w połowie niczego nie zostawia. */
+export const inTransaction = <T>(db: Db, fn: (tx: Db) => Promise<T>): Promise<T> => db.transaction((tx) => fn(tx as unknown as Db));
+
 export interface DbHandle {
   db: Db;
   driver: "pg" | "pglite";

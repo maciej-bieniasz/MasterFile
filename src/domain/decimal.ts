@@ -40,3 +40,27 @@ export const moneyDiff = (a: Num | null | undefined, b: Num | null | undefined):
 /** Udział a / b (np. marża) z `dp` miejscami; null, gdy brak licznika lub mianownik pusty/zerowy. */
 export const ratio = (a: Num | null | undefined, b: Num | null | undefined, dp = 6): string | null =>
   blank(a) ? null : (safeDiv(dec(a), dec(b))?.toFixed(dp) ?? null);
+
+/**
+ * Rozdział kwoty na części proporcjonalnie do wag, do grosza, metodą największej reszty:
+ * suma części = kwota, żadna część nie jest ujemna (przy kwocie ≥ 0), każda różni się od dokładnego udziału < 1 gr.
+ * Bez wag (same zera) – po równo. Remisy reszt rozstrzyga kolejność.
+ */
+export const splitAmount = (total: Num, weights: Num[]): string[] => {
+  if (!weights.length) return [];
+  const cents = dec(total).mul(100).toDecimalPlaces(0);
+  const sign = cents.isNegative() ? -1 : 1;
+  const abs = cents.abs();
+  const ws = weights.map((w) => dec(w));
+  const sumW = sum(...ws);
+  const shares = sumW.isZero() ? ws.map(() => abs.div(ws.length)) : ws.map((w) => abs.mul(w).div(sumW));
+  const base = shares.map((s) => s.floor());
+  let rest = abs.minus(sum(...base)).toNumber(); // liczba groszy do rozdania: całkowita, < liczby części
+  const order = shares.map((s, i) => ({ i, frac: s.minus(base[i]) })).sort((a, b) => b.frac.comparedTo(a.frac) || a.i - b.i);
+  for (const { i } of order) {
+    if (rest <= 0) break;
+    base[i] = base[i].plus(1);
+    rest--;
+  }
+  return base.map((c) => c.mul(sign).div(100).toFixed(2));
+};

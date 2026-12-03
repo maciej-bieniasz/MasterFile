@@ -65,6 +65,18 @@ export function parseForm<T extends z.ZodType>(schema: T, fd: FormData): { data:
   return { error: r.error.issues.map((i) => i.message).join(" · ") };
 }
 
+/** Podpowiedź do naruszonego ograniczenia CHECK (nazwa z migracji 0005). */
+function constraintHint(name: string | undefined): string {
+  if (!name) return "";
+  if (/vat_rate/.test(name)) return ": VAT musi być ułamkiem od 0 do 1 (np. 0,23)";
+  if (/fx_rate|market_rates_value/.test(name)) return ": kurs musi być większy od 0";
+  if (/alloy/.test(name)) return ": próba musi być 585, 750 albo 950";
+  if (/pieces/.test(name)) return ": liczba sztuk musi wynosić co najmniej 1";
+  if (/margin_rules/.test(name)) return ": mnożnik > 0, masy ≥ 0, „od” ≤ „do”";
+  if (/weights|grams|carat/.test(name)) return ": masa nie może być ujemna";
+  return ": kwota nie może być ujemna";
+}
+
 /** Obsługa błędów w akcjach: uprawnienia i błędy domenowe → komunikat, redirect przepuszczany. */
 export async function runAction(fn: () => Promise<ActionResult | void>): Promise<ActionResult> {
   try {
@@ -73,6 +85,11 @@ export async function runAction(fn: () => Promise<ActionResult | void>): Promise
     if (e instanceof ForbiddenError) return { error: "Brak uprawnień do tej operacji." };
     // redirect()/notFound() z Next.js rzucają wyjątki z polem digest: przepuszczamy je.
     if (e && typeof e === "object" && "digest" in e) throw e;
+    const cause = (e as { cause?: { code?: string; constraint?: string } } | null)?.cause;
+    if (cause?.code === "23514") {
+      console.error(e);
+      return { error: `Wartość spoza dozwolonego zakresu${constraintHint(cause.constraint)}. Popraw dane i zapisz ponownie.` };
+    }
     const msg = e instanceof Error ? e.message : String(e);
     if (/unique|duplicate/i.test(msg)) return { error: "Taki rekord już istnieje (duplikat unikalnego pola)." };
     console.error(e);

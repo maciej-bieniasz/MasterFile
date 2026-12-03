@@ -1,6 +1,7 @@
 import "server-only";
 import { and, asc, desc, eq, lte } from "drizzle-orm";
-import type { Db } from "@/db/client";
+import { inTransaction, type Db } from "@/db/client";
+import { dec } from "@/domain/decimal";
 import { dictionaries, marginRuleSets, marginRules, productionStages, settings, users } from "@/db/schema";
 import { DEFAULT_SETTINGS, type BusinessSettings, type MarginRuleSet, type StoneCategory } from "@/domain/pricing";
 import { todayIso } from "@/domain/workflow";
@@ -39,6 +40,17 @@ export async function listRuleSets(db: Db) {
 /** Nowa wersja reguł (stare zostają, bo wskazują na nie migawki wycen). */
 export async function createRuleSet(db: Db, userId: string, set: MarginRuleSet & { note: string | null }) {
   if (!set.rules.length) throw new Error("Wersja musi zawierać co najmniej jedną regułę.");
+  set.rules.forEach((r, i) => {
+    if (!dec(r.multiplier).gt(0)) throw new Error(`Reguła ${i + 1}: mnożnik musi być większy od 0.`);
+    if ((r.caratFrom !== null && dec(r.caratFrom).lt(0)) || (r.caratTo !== null && dec(r.caratTo).lt(0)))
+      throw new Error(`Reguła ${i + 1}: masa nie może być ujemna.`);
+    if (r.caratFrom !== null && r.caratTo !== null && dec(r.caratFrom).gt(dec(r.caratTo)))
+      throw new Error(`Reguła ${i + 1}: masa „od” większa niż „do”.`);
+  });
+  return inTransaction(db, (tx) => insertRuleSet(tx, userId, set));
+}
+
+async function insertRuleSet(db: Db, userId: string, set: MarginRuleSet & { note: string | null }) {
   const [row] = await db.insert(marginRuleSets).values({ version: set.version, validFrom: set.validFrom, note: set.note }).returning();
   await db.insert(marginRules).values(
     set.rules.map((r) => ({

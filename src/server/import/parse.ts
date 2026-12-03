@@ -620,7 +620,7 @@ function parseSales(r: Reader, s: Staged, year: 2025 | 2026) {
       purchaseDate: r.date("B", row) ?? monthToDate(r.text("A", row), year),
       currency,
       price: foreign ?? costPln,
-      fxRate: currency === "PLN" ? "1" : (fx ?? dec(1)).toFixed(6),
+      fxRate: currency === "PLN" ? "1" : (fx ?? dec(1)).toFixed(4), // jak kolumna fx_rate numeric(14,4)
       costPln: dec(costPln).toFixed(2),
       paymentStatus: payRaw?.startsWith("zapłac") ? "paid" : payRaw?.startsWith("w rozlicz") ? "settling" : "to_pay",
       paymentAccount: r.text("N", row),
