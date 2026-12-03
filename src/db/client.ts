@@ -6,6 +6,7 @@
  */
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import * as schema from "./schema";
+import { withMigrationLock } from "./migration-lock";
 
 export type Db = PgDatabase<PgQueryResultHKT, typeof schema>;
 
@@ -56,7 +57,12 @@ export async function createDb(url = process.env.DATABASE_URL): Promise<DbHandle
     return {
       db: db as unknown as Db,
       driver: "pg",
-      migrate: () => migrate(db, { migrationsFolder: MIGRATIONS_FOLDER }),
+      // Kilka instancji w chmurze startuje naraz: migruje jedna (blokada doradcza), reszta czeka.
+      migrate: () =>
+        withMigrationLock(
+          () => pool.connect(),
+          (client) => migrate(drizzle(client as never, { schema }), { migrationsFolder: MIGRATIONS_FOLDER }),
+        ),
       close: () => pool.end(),
     };
   }

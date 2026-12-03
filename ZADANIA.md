@@ -8,6 +8,7 @@ Zasady (dla wszystkich sesji):
 
 ## Do zrobienia
 
+- [~] Nowa aplikacja na produkcję: gałąź `main` na GitHubie i projekt Vercel „masterfile” to nadal STARA aplikacja (Next.js + Prisma + Turso). Przenieść nową aplikację na `main` (PR z feature/nowa-aplikacja i pozostałych gałęzi feature/*) i przełączyć Vercel/produkcję na nową wersję; wcześniej ustalić migrację danych z produkcyjnej bazy starej aplikacji (Turso) oraz zmienne środowiskowe. Stary lokalny folder MasterFile jest w Koszu (~/.Trash/MasterFile-stara-aplikacja, z .vercel i .env) – nie opróżniać Kosza, dopóki produkcja nie zostanie przełączona — W TOKU: decyzja Cloud Run + Neon (darmowo), dane z importu arkusza, najpierw podgląd; kod gotowy (gałąź feature/wdrozenie-cloud-run: /api/jobs/nbp, blokada migracji), czeka na kroki 1–6 użytkownika z docs/wdrozenie.md
 - [ ] Walidacja Zod na pozostałych granicach: rok z URL (finanse/pnl, finanse/koszty, api/eksport) i z `fd.get("year")` w import/actions.ts; `pieces`, `repeatMonths`, `sortOrder` jako int w Zod (dziś Math.round(Number) po cichu zaokrągla „1.5” do 2); ustawienia/actions.ts:29 `Number(value) <= 0`
 - [ ] Import: rok numeracji z `new Date().toISOString()` (UTC) w commit.ts:121 i :325 → todayIso() (Europe/Warsaw); `r.num` – napisy z separatorem tysięcy („1.234,56”) obcinane do „1.234”: odrzucać z ostrzeżeniem
 - [ ] VAT 23% wpisany na sztywno (finance.ts:84, finanse/marze, serwis/actions, import) → jedna stała / netFromGross
