@@ -1,7 +1,6 @@
-import { can, seesAllOrders, seesDashboard, type Action, type Subject } from "./auth/policy";
+import { can, seesDashboard, type Action, type Subject } from "./auth/policy";
 
-/** allOrders: pozycja tylko dla osób widzących wszystkie zlecenia (np. Podwykonawcy – zbiorczy widok prac). */
-type NavGroup = { label: string; items: { href: string; label: string; perm: Action; allOrders?: boolean }[] };
+type NavGroup = { label: string; items: { href: string; label: string; perm: Action }[] };
 
 export const NAV: NavGroup[] = [
   {
@@ -27,7 +26,8 @@ export const NAV: NavGroup[] = [
       { href: "/ekspertyzy", label: "Ekspertyzy", perm: "appraisals.read" },
       { href: "/serwis", label: "Serwis", perm: "service.read" },
       { href: "/skup", label: "Skup złota", perm: "service.read" },
-      { href: "/podwykonawcy", label: "Podwykonawcy", perm: "orders.read", allOrders: true },
+      // Zbiorczy widok prac podwykonawców – tylko admin (pracownik widzi wyłącznie zlecenia).
+      { href: "/podwykonawcy", label: "Podwykonawcy", perm: "dictionaries.write" },
     ],
   },
   {
@@ -65,6 +65,6 @@ export function homePath(user: Subject): string | null {
 export function visibleNav(user: Subject) {
   return NAV.map((g) => ({
     label: g.label,
-    items: g.items.filter((i) => can(user, i.perm) && (!i.allOrders || seesAllOrders(user))).map(({ href, label }) => ({ href, label })),
+    items: g.items.filter((i) => can(user, i.perm)).map(({ href, label }) => ({ href, label })),
   })).filter((g) => g.items.length);
 }

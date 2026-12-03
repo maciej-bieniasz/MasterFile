@@ -1,6 +1,6 @@
 import { and, desc, eq } from "drizzle-orm";
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { getDb } from "@/db/client";
 import { contractors, orderStages, productionStages, users, workshopOrders } from "@/db/schema";
 import { ActionForm } from "@/components/action-form";
@@ -8,16 +8,15 @@ import { Badge, ButtonLink, Card, DataTable, PageHeader } from "@/components/ui"
 import { formatDate } from "@/lib/format";
 import { STAGE_STATUS } from "@/lib/labels";
 import { requirePermission } from "@/server/auth/dal";
-import { can, seesAllOrders } from "@/server/auth/policy";
+import { can } from "@/server/auth/policy";
 import { stageList } from "@/server/common";
 import { saveContractorAction } from "../../dostawcy/actions";
 import { ContractorFields } from "../contractor-fields";
 import { ordersOwnerFilter } from "@/server/order-access";
 
 export default async function ContractorPage({ params }: PageProps<"/podwykonawcy/[id]">) {
-  const user = await requirePermission("orders.read");
-  // Zbiorczy widok prac podwykonawców – tylko dla osób widzących wszystkie zlecenia.
-  if (!seesAllOrders(user)) redirect("/?brak-dostepu=orders.all");
+  // Zbiorczy widok prac podwykonawców – tylko admin (pracownik widzi wyłącznie zlecenia).
+  const user = await requirePermission("dictionaries.write");
   const { id } = await params;
   const { db } = await getDb();
   const [c] = await db.select().from(contractors).where(eq(contractors.id, id));

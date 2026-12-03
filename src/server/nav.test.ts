@@ -11,12 +11,12 @@ describe("menu boczne", () => {
     expect(s).toEqual(["Sprzedaż i produkcja"]);
     expect(visibleNav({ role: "staff", permissions: DEFAULT_STAFF_PERMISSIONS })[0].items.map((i) => i.href)).toEqual(["/zlecenia"]);
   });
-  it("Podwykonawcy tylko dla osób widzących wszystkie zlecenia", () => {
-    const own = visibleNav({ role: "staff", permissions: ["orders.own", "service"] }).flatMap((g) => g.items.map((i) => i.href));
-    expect(own).not.toContain("/podwykonawcy");
-    expect(own).toContain("/serwis");
-    const all = visibleNav({ role: "staff", permissions: ["orders.all"] }).flatMap((g) => g.items.map((i) => i.href));
-    expect(all).toContain("/podwykonawcy");
+  it("Podwykonawcy tylko dla admina – pracownik (także z „wszystkimi zleceniami”) ich nie widzi", () => {
+    const hrefs = (u: Parameters<typeof visibleNav>[0]) => visibleNav(u).flatMap((g) => g.items.map((i) => i.href));
+    expect(hrefs({ role: "staff", permissions: ["orders.own", "service"] })).not.toContain("/podwykonawcy");
+    expect(hrefs({ role: "staff", permissions: ["orders.own", "service"] })).toContain("/serwis");
+    expect(hrefs({ role: "staff", permissions: ["orders.all", "orders.finance"] })).toEqual(["/zlecenia"]);
+    expect(hrefs({ role: "admin", permissions: [] })).toContain("/podwykonawcy");
   });
   it("obecny pracownik (pełne uprawnienia) widzi to co dotąd; admin – wszystko; bez uprawnień – nic", () => {
     expect(sections({ role: "staff", permissions: ALL_STAFF_PERMISSIONS })).toEqual(["Sprzedaż i produkcja", "Kamienie", "Usługi", "Kalkulatory", "Administracja"]);

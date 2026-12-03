@@ -18,6 +18,8 @@ beforeAll(async () => {
   await rollbackFrom(h, mig.tag);
   await h.db.execute(sql.raw(`insert into users (email, role) values ('p@test', 'staff'), ('a@test', 'admin'), ('c@test', 'contractor')`));
   await h.migrate();
+  // Stan zaraz po 0006: cofamy późniejszą 0008 („pracownik tylko zlecenia”, ma własny test).
+  await rollbackFrom(h, migrationBySuffix("_staff_orders_only").tag);
 }, 60_000);
 afterAll(async () => h?.close());
 

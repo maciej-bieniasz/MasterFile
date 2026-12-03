@@ -10,6 +10,7 @@ import { setManualRate } from "./market/service";
 import { addCostLine, createOrder, getOrder, recalcOrder, updateStage } from "./orders";
 import { addStoneToPurchase, createPurchase, sellStone } from "./stones";
 import { createRuleSet, createUser, updateUser } from "./admin";
+import { homePath, visibleNav } from "./nav";
 import { marginRuleSets } from "@/db/schema";
 
 let h: DbHandle;
@@ -231,6 +232,16 @@ describe("uprawnienia użytkowników", () => {
     expect(s.permissions).toEqual(["orders.own"]);
     const a = await createUser(h.db, userId, { email: "adm@test", name: null, role: "admin", contractorId: null, permissions: ["finance"] });
     expect(a.permissions).toEqual([]);
+  });
+
+  it("każde nowe konto pracownika (formularz admina, logowanie Google, konto lokalne) – w menu tylko Zlecenia pracowni, bez pulpitu", async () => {
+    const fromForm = await createUser(h.db, userId, { email: "menu@test", name: null, role: "staff", contractorId: null });
+    // Logowanie Google i konta lokalne zakładają pracownika samym insertem – domyślna wartość kolumny.
+    const [fromInsert] = await h.db.insert(users).values({ email: "google@test", role: "staff" }).returning();
+    for (const u of [fromForm, fromInsert]) {
+      expect(visibleNav(u)).toEqual([{ label: "Sprzedaż i produkcja", items: [{ href: "/zlecenia", label: "Zlecenia pracowni" }] }]);
+      expect(homePath(u)).toBe("/zlecenia");
+    }
   });
 
   it("zapis uprawnień: tylko znane klucze; zmiana roli na admina czyści listę", async () => {

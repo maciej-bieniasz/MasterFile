@@ -3,9 +3,8 @@ import { getDb } from "@/db/client";
 import { contractors, orderStages, users } from "@/db/schema";
 import { ActionForm } from "@/components/action-form";
 import { Badge, Card, DataTable, PageHeader } from "@/components/ui";
-import { redirect } from "next/navigation";
 import { requirePermission } from "@/server/auth/dal";
-import { can, seesAllOrders } from "@/server/auth/policy";
+import { can } from "@/server/auth/policy";
 import { stageList } from "@/server/common";
 import { saveContractorAction } from "../dostawcy/actions";
 import { ContractorFields } from "./contractor-fields";
@@ -13,9 +12,8 @@ import { ContractorFields } from "./contractor-fields";
 export const metadata = { title: "Podwykonawcy" };
 
 export default async function ContractorsPage() {
-  const user = await requirePermission("orders.read");
-  // Zbiorczy widok prac podwykonawców – tylko dla osób widzących wszystkie zlecenia.
-  if (!seesAllOrders(user)) redirect("/?brak-dostepu=orders.all");
+  // Zbiorczy widok prac podwykonawców – tylko admin (pracownik widzi wyłącznie zlecenia).
+  const user = await requirePermission("dictionaries.write");
   const { db } = await getDb();
   const stages = await stageList(db);
   const labels = Object.fromEntries(stages.map((s) => [s.code, s.label]));
