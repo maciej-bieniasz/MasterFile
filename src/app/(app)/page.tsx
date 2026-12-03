@@ -14,7 +14,7 @@ import { DeniedNotice } from "./denied-notice";
 import { pnl } from "@/server/finance";
 import { latestRate, RATE_KINDS, type MarketRateKind } from "@/server/market/service";
 import { listOrders } from "@/server/orders";
-import { ordersOwnerFilter } from "@/server/order-access";
+import { assignedTo, ordersOwnerFilter } from "@/server/order-access";
 
 export default async function Dashboard({ searchParams }: PageProps<"/">) {
   const user = await requireUser();
@@ -37,8 +37,8 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
   const open = notInArray(workshopOrders.status, ["done", "cancelled"]);
   // Pracownik z „własnymi zleceniami” widzi liczniki i spóźnienia tylko swoich zleceń.
   const owner = ordersOwnerFilter(user);
-  // Bez dostępu do zleceń (np. sam moduł kamieni) – żadnych danych zleceń, także tych, których jest opiekunem.
-  const mine = !sees.orders ? sql`false` : owner ? eq(workshopOrders.ownerId, owner) : undefined;
+  // Bez dostępu do zleceń (np. sam moduł kamieni) – żadnych danych zleceń, także tych, w których jest projektantem lub setterem.
+  const mine = !sees.orders ? sql`false` : owner ? assignedTo(owner) : undefined;
   const kinds = Object.keys(RATE_KINDS) as MarketRateKind[];
 
   const [[{ openOrders }], [{ overdue }], [{ toShip }], [{ inTransit }], [{ unpaid }], [{ tickets }], [{ newLeads }], blocked, rates, late] = await Promise.all([

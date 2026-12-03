@@ -42,6 +42,23 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(async () => h?.close());
 
+describe("przypisanie: projektant albo setter", () => {
+  it("setter ma dostęp do zlecenia jak projektant: lista, karta, eksport klienta; inny pracownik – nie", async () => {
+    const [{ id: setOrder }] = await h.db.insert(workshopOrders).values({ number: "PR-2026-9101", ownerId: other.id, setterId: own.id }).returning();
+    expect(await hasOrderAccess(h.db, own, setOrder)).toBe(true);
+    expect(await hasOrderAccess(h.db, other, setOrder)).toBe(true);
+    const [x] = await h.db.insert(users).values({ email: "obcy@test", role: "staff", permissions: ["orders.own"] }).returning();
+    expect(await hasOrderAccess(h.db, x, setOrder)).toBe(false);
+    const numbers = (await listOrders(h.db, { page: 1, owner: ordersOwnerFilter(own) })).rows.map((r) => r.o.number);
+    expect(numbers).toContain("PR-2026-9101");
+    expect(numbers).toContain("PR-2026-9001");
+    expect(numbers).not.toContain("PR-2026-9002");
+    const row = (await listOrders(h.db, { page: 1, owner: ordersOwnerFilter(own) })).rows.find((r) => r.o.number === "PR-2026-9101")!;
+    expect([row.designerName, row.setterName]).toEqual([other.email, own.email]);
+    await h.db.delete(workshopOrders).where(eq(workshopOrders.id, setOrder));
+  });
+});
+
 describe("dostęp do zleceń", () => {
   it("filtr listy: „własne” → tylko jego, „wszystkie” i admin → bez filtra", async () => {
     expect(ordersOwnerFilter(own)).toBe(own.id);
@@ -84,9 +101,9 @@ describe("dostęp do zleceń", () => {
     await expect(assertValidOwner(h.db, own.id)).resolves.toBeUndefined();
     await expect(assertValidOwner(h.db, admin.id)).resolves.toBeUndefined();
     await expect(assertValidOwner(h.db, null)).resolves.toBeUndefined();
-    await expect(assertValidOwner(h.db, c.id)).rejects.toThrow(/opiekun/i);
-    await expect(assertValidOwner(h.db, off.id)).rejects.toThrow(/opiekun/i);
-    await expect(assertValidOwner(h.db, "00000000-0000-4000-8000-000000000000")).rejects.toThrow(/opiekun/i);
+    await expect(assertValidOwner(h.db, c.id)).rejects.toThrow(/projektant/i);
+    await expect(assertValidOwner(h.db, off.id)).rejects.toThrow(/projektant/i);
+    await expect(assertValidOwner(h.db, "00000000-0000-4000-8000-000000000000")).rejects.toThrow(/projektant/i);
   });
 
   it("usunięte zlecenie traktowane jak nieistniejące; hasOrderAccess nie połyka innych błędów", async () => {
@@ -135,7 +152,7 @@ describe("dostęp do zleceń", () => {
   it("karta kamienia: z cudzego zlecenia tylko numer, id i opiekun – bez kwot i notatek", async () => {
     const [s] = await h.db.insert(stones).values({ kind: "lab", costPln: "10", orderId: theirs }).returning();
     const data = await getStone(h.db, s.id);
-    expect(Object.keys(data!.order!).sort()).toEqual(["id", "number", "ownerId"]);
+    expect(Object.keys(data!.order!).sort()).toEqual(["id", "number", "ownerId", "setterId"]);
   });
 
   it("bez dostępu do klientów: lista zleceń bez nazwy klienta, a szukanie po nazwisku nic nie zwraca", async () => {

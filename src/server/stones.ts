@@ -216,10 +216,10 @@ export async function listStones(db: Db, f: { q?: string; location?: string; pur
 
 export async function getStone(db: Db, id: string, opts: { client: boolean } = { client: false }) {
   const [row] = await db
-    // Ze zlecenia tylko numer i opiekun: kamienie może przeglądać ktoś bez dostępu do tego zlecenia.
+    // Ze zlecenia tylko numer, projektant i setter: kamienie może przeglądać ktoś bez dostępu do tego zlecenia.
     .select({
       s: stones,
-      order: { id: workshopOrders.id, number: workshopOrders.number, ownerId: workshopOrders.ownerId },
+      order: { id: workshopOrders.id, number: workshopOrders.number, ownerId: workshopOrders.ownerId, setterId: workshopOrders.setterId },
       purchase: stonePurchases,
       supplier: suppliers,
     })

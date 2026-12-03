@@ -12,7 +12,7 @@ import { pnl, REVENUE_STREAMS, type Stream } from "@/server/finance";
 import { fileResponse, toCsv, toXlsx, type Col, type Sheet } from "@/server/export";
 import { currentStages } from "@/server/orders";
 import { sum } from "@/domain/decimal";
-import { ordersOwnerFilter } from "@/server/order-access";
+import { assignedTo, ordersOwnerFilter } from "@/server/order-access";
 
 const MONTHS = ["sty", "lut", "mar", "kwi", "maj", "cze", "lip", "sie", "wrz", "paź", "lis", "gru"];
 
@@ -50,7 +50,7 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/eksport/[typ
         .select({ o: workshopOrders, client: clients.name })
         .from(workshopOrders)
         .leftJoin(clients, eq(clients.id, workshopOrders.clientId))
-        .where(and(isNull(workshopOrders.deletedAt), owner ? eq(workshopOrders.ownerId, owner) : undefined))
+        .where(and(isNull(workshopOrders.deletedAt), owner ? assignedTo(owner) : undefined))
         .orderBy(desc(workshopOrders.number));
       const stages = await currentStages(db, rows.map((r) => r.o.id));
       const cols: Col[] = [

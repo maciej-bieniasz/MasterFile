@@ -4,7 +4,7 @@ import { Badge, ButtonLink, DataTable, FilterBar, FilterSelect, PageHeader, Pagi
 import { formatDate, formatNum, formatPct, formatPln } from "@/lib/format";
 import { ORDER_STATUS, options } from "@/lib/labels";
 import { requirePermission } from "@/server/auth/dal";
-import { can, seesAllOrders, seesClients } from "@/server/auth/policy";
+import { can, seesClients } from "@/server/auth/policy";
 import { contractorOptions, dictionaryOptions, pageOf, PAGE_SIZE, str } from "@/server/common";
 import { readTableLayout } from "@/server/table-layout";
 import { InlineSelect } from "./inline-select";
@@ -223,9 +223,9 @@ export default async function OrdersPage({ searchParams }: PageProps<"/zlecenia"
                 },
               }, // H
               { key: "d", label: "Data zamówienia", render: (r) => formatDate(r.o.orderDate) }, // I
-              { key: "pj", label: "Projektant", render: (r) => r.designer ?? "–" }, // E
-              { key: "opiekun", label: "Opiekun", render: (r) => r.ownerName ?? "–", defaultHidden: !seesAllOrders(user) },
-              { key: "st", label: "Setter", render: (r) => r.setter ?? "–" }, // F
+              // Projektant i setter – konta pracowników przypisane do zlecenia (decydują, kto je widzi).
+              { key: "pj", label: "Projektant", render: (r) => r.designerName ?? "–" }, // E
+              { key: "st", label: "Setter", render: (r) => r.setterName ?? "–" }, // F
 
               // Dodatkowe – do włączenia w panelu „Kolumny”.
               { key: "sys", label: "Nr systemowy", defaultHidden: true, render: (r) => <span className="whitespace-nowrap">{r.o.number}</span> },

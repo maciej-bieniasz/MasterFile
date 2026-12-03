@@ -53,7 +53,7 @@ export default async function OrderPage({ params }: PageProps<"/zlecenia/[id]">)
   const money = can(user, "orders.finance");
   const write = can(user, "orders.write");
   const [opts, contractors, allStages, settings, freeStones] = await Promise.all([
-    orderFormOptions(db, user, { currentOwnerId: data.o.ownerId }),
+    orderFormOptions(db, user, { currentOwnerId: data.o.ownerId, currentSetterId: data.o.setterId }),
     contractorOptions(db),
     stageList(db),
     loadSettings(db),

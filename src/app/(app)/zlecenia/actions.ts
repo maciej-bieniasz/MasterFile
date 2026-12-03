@@ -70,9 +70,14 @@ const orderSchema = z.object({
   driveUrl: optText,
   internalNotes: optText,
   stages: z.array(z.string()).optional(),
-  /** "" = brak opiekuna; niepoprawny identyfikator to błąd (nie ciche wyczyszczenie). */
+  /** Projektant (kolumna owner_id). "" = brak; niepoprawny identyfikator to błąd (nie ciche wyczyszczenie). */
   ownerId: z
-    .union([z.literal(""), z.uuid("Niepoprawny opiekun"), z.null(), z.undefined()])
+    .union([z.literal(""), z.uuid("Niepoprawny projektant"), z.null(), z.undefined()])
+    .optional()
+    .transform((v) => v || null),
+  /** Setter. "" = brak; niepoprawny identyfikator to błąd. */
+  setterId: z
+    .union([z.literal(""), z.uuid("Niepoprawny setter"), z.null(), z.undefined()])
     .optional()
     .transform((v) => v || null),
 });
@@ -149,14 +154,18 @@ export async function saveOrderAction(id: string | null, _: ActionResult, fd: Fo
     // To samo dotyczy profilu klienta w zleceniu (typ zakupu, opinia, wysoki potencjał).
     if (!seesClients(user)) for (const k of ["clientId", ...CLIENT_PROFILE_FIELDS] as const) delete input[k];
     const { db } = await getDb();
-    const [current] = id ? await db.select({ ownerId: workshopOrders.ownerId }).from(workshopOrders).where(eq(workshopOrders.id, id)) : [];
+    const [current] = id ? await db.select({ ownerId: workshopOrders.ownerId, setterId: workshopOrders.setterId }).from(workshopOrders).where(eq(workshopOrders.id, id)) : [];
     if (id) await assertOrderAccess(db, user, id);
-    // Opiekun: pracownik z „własnymi zleceniami” zakłada na siebie i nie przepisuje zleceń na innych.
+    // Projektant: pracownik z „własnymi zleceniami” zakłada na siebie i nie przepisuje zleceń na innych.
     const requested = fd.has("ownerId") ? p.data.ownerId : id ? undefined : null;
     const ownerId = id && !seesAllOrders(user) ? undefined : resolveOwner(user, requested);
-    // Sprawdzaj tylko zmianę – zapis formularza nie może się wywrócić na zablokowanym, dotychczasowym opiekunie.
+    // Sprawdzaj tylko zmianę – zapis formularza nie może się wywrócić na zablokowanym, dotychczasowym projektancie.
     if (ownerId !== undefined && ownerId !== current?.ownerId) await assertValidOwner(db, ownerId);
     if (ownerId !== undefined) Object.assign(input, { ownerId });
+    // Setter: przypisuje tylko osoba widząca wszystkie zlecenia; „własne” – pole ignorowane (nowe zlecenie bez settera).
+    const setterId = seesAllOrders(user) && fd.has("setterId") ? p.data.setterId : undefined;
+    if (setterId !== undefined && setterId !== current?.setterId) await assertValidOwner(db, setterId, "setter");
+    if (setterId !== undefined) Object.assign(input, { setterId });
     if (id) {
       await updateOrder(db, user.id, id, onlySubmitted(input, fd));
       revalidatePath(`/zlecenia/${id}`);

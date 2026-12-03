@@ -10,7 +10,7 @@ export interface OrderFormOptions {
   purchaseType?: Opt;
   goldColor: Opt;
   reviewStatus?: Opt;
-  /** Pracownicy do wyboru opiekuna – tylko dla osób widzących wszystkie zlecenia (pole ukryte, gdy brak). */
+  /** Pracownicy do wyboru projektanta i settera – tylko dla osób widzących wszystkie zlecenia (pola ukryte, gdy brak). */
   owners?: Opt;
 }
 
@@ -31,7 +31,7 @@ export function OrderFields({
   opts: OrderFormOptions;
   finance: boolean;
   defaultClientId?: string;
-  /** Opiekun nowego zlecenia (domyślnie zakładający). */
+  /** Projektant nowego zlecenia (domyślnie zakładający). */
   defaultOwnerId?: string;
 }) {
   const spec = (o?.spec ?? {}) as Record<string, string | null>;
@@ -48,7 +48,10 @@ export function OrderFields({
           <DateField label="Termin realizacji" name="deadline" defaultValue={o?.deadline} hint="puste = data zamówienia + 35 dni" />
           <SelectField label="Priorytet" name="priority" options={opts.priority} defaultValue={o?.priority} />
           {opts.owners && (
-            <SelectField label="Opiekun" name="ownerId" options={opts.owners} defaultValue={o ? o.ownerId : defaultOwnerId} emptyLabel="– brak –" hint="pracownik odpowiedzialny" />
+            <>
+              <SelectField label="Projektant" name="ownerId" options={opts.owners} defaultValue={o ? o.ownerId : defaultOwnerId} emptyLabel="– brak –" hint="konto pracownika" />
+              <SelectField label="Setter" name="setterId" options={opts.owners} defaultValue={o?.setterId} emptyLabel="– brak –" hint="konto pracownika" />
+            </>
           )}
           {opts.purchaseType && <SelectField label="Typ zakupu" name="purchaseType" options={opts.purchaseType} defaultValue={o?.purchaseType} />}
           {opts.reviewStatus && <SelectField label="Opinia" name="reviewStatus" options={opts.reviewStatus} defaultValue={o?.reviewStatus} />}

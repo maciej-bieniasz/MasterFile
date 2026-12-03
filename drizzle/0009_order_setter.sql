@@ -1,0 +1,2 @@
+ALTER TABLE "workshop_orders" ADD COLUMN "setter_id" uuid;--> statement-breakpoint
+ALTER TABLE "workshop_orders" ADD CONSTRAINT "workshop_orders_setter_id_users_id_fk" FOREIGN KEY ("setter_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;

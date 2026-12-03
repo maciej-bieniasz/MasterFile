@@ -40,8 +40,8 @@ export type Action = (typeof ACTIONS)[number];
  * Admin ma wszystko niezależnie od listy, podwykonawca tylko portal; pracownik – to, co zaznaczy admin.
  */
 export const PERMISSIONS = [
-  { key: "orders.own", label: "Zlecenia – własne", desc: "Widzi i edytuje zlecenia, których jest opiekunem; nowe zlecenia zakłada na siebie" },
-  { key: "orders.all", label: "Zlecenia – wszystkie", desc: "Widzi wszystkie zlecenia i przypisuje opiekunów" },
+  { key: "orders.own", label: "Zlecenia – własne", desc: "Widzi i edytuje zlecenia, w których jest projektantem lub setterem; nowe zlecenia zakłada na siebie (jako projektant)" },
+  { key: "orders.all", label: "Zlecenia – wszystkie", desc: "Widzi wszystkie zlecenia i przypisuje projektantów i setterów" },
   { key: "orders.finance", label: "Kwoty w zleceniach", desc: "Koszty, przychód, marża i faktury zleceń" },
   { key: "finance", label: "Finanse firmy", desc: "P&L, koszty stałe, raport marż, eksport finansów" },
   { key: "clients", label: "Klienci i leady", desc: "Baza klientów i leady" },
@@ -57,7 +57,7 @@ const KNOWN = new Set<string>(PERMISSIONS.map((p) => p.key));
 
 /** Dostęp obecnych pracowników sprzed tej zmiany (nadawany w migracji) – wszystko poza finansami firmy. */
 export const ALL_STAFF_PERMISSIONS: Permission[] = PERMISSIONS.map((p) => p.key).filter((k) => k !== "finance");
-/** Nowy pracownik: tylko zlecenia, których jest opiekunem. */
+/** Nowy pracownik: tylko zlecenia, w których jest projektantem lub setterem. */
 export const DEFAULT_STAFF_PERMISSIONS: Permission[] = ["orders.own"];
 
 /** Akcja → uprawnienia, z których dowolne ją odblokowuje. Akcji spoza mapy pracownik nie dostaje (tylko admin). */
@@ -117,7 +117,7 @@ export function seesDashboard(user: Subject | null | undefined): boolean {
   return user.role === "staff" && DASHBOARD_PERMISSIONS.some((p) => user.permissions?.includes(p));
 }
 
-/** Czy widzi wszystkie zlecenia (a nie tylko te, których jest opiekunem) i może przypisywać opiekunów. */
+/** Czy widzi wszystkie zlecenia (a nie tylko te, w których jest projektantem lub setterem) i może ich przypisywać. */
 export function seesAllOrders(user: Subject | null | undefined): boolean {
   if (!user) return false;
   return user.role === "admin" || (user.role === "staff" && !!user.permissions?.includes("orders.all"));

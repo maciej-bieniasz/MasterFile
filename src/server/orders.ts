@@ -19,6 +19,8 @@ import { addDays, currentStage, deriveOrderStatus, orderNumber, todayIso, type O
 import { audit } from "./audit";
 import { like, PAGE_SIZE, stageList } from "./common";
 import { loadSettings, loadSnapshot, persistSnapshot } from "./market/service";
+import { alias } from "drizzle-orm/pg-core";
+import { assignedTo } from "./order-access";
 
 export type Order = typeof workshopOrders.$inferSelect;
 
@@ -39,7 +41,7 @@ export interface OrderFilters {
   contractor?: string;
   overdue?: boolean;
   open?: boolean;
-  /** Tylko zlecenia tego opiekuna (pracownik z „własnymi zleceniami”). */
+  /** Tylko zlecenia przypisane do tego pracownika – projektant albo setter („własne zlecenia”). */
   owner?: string;
   /** Nazwa klienta w wynikach i szukanie po niej – tylko jawnie (seesClients). Domyślnie ukryte. */
   showClient?: boolean;
@@ -63,7 +65,7 @@ export async function listOrders(db: Db, f: OrderFilters) {
       )!,
     );
   }
-  if (f.owner) where.push(eq(workshopOrders.ownerId, f.owner));
+  if (f.owner) where.push(assignedTo(f.owner));
   if (f.status) where.push(eq(workshopOrders.status, f.status as OrderStatus));
   if (f.open) where.push(notInArray(workshopOrders.status, ["done", "cancelled"]));
   if (f.overdue) {
@@ -80,10 +82,16 @@ export async function listOrders(db: Db, f: OrderFilters) {
   }
   const cond = and(...where);
   const rows = await db
-    .select({ o: workshopOrders, clientName: f.showClient ? clients.name : sql<string | null>`null`, ownerName: sql<string | null>`coalesce(${users.name}, ${users.email})` })
+    .select({
+      o: workshopOrders,
+      clientName: f.showClient ? clients.name : sql<string | null>`null`,
+      designerName: sql<string | null>`coalesce(${users.name}, ${users.email})`,
+      setterName: sql<string | null>`coalesce(${setterUser.name}, ${setterUser.email})`,
+    })
     .from(workshopOrders)
     .leftJoin(clients, eq(clients.id, workshopOrders.clientId))
     .leftJoin(users, eq(users.id, workshopOrders.ownerId))
+    .leftJoin(setterUser, eq(setterUser.id, workshopOrders.setterId))
     .where(cond)
     .orderBy(desc(workshopOrders.orderDate), desc(workshopOrders.number))
     .limit(f.pageSize ?? PAGE_SIZE)
@@ -94,35 +102,19 @@ export async function listOrders(db: Db, f: OrderFilters) {
     .leftJoin(clients, eq(clients.id, workshopOrders.clientId))
     .where(cond);
   const ids = rows.map((r) => r.o.id);
-  const [stagesByOrder, people] = await Promise.all([currentStages(db, ids), stagePeople(db, ids)]);
+  const stagesByOrder = await currentStages(db, ids);
   return {
     rows: rows.map((r) => ({
       ...r,
       o: f.showClient ? r.o : withoutClientProfile(r.o),
       stage: stagesByOrder.get(r.o.id) ?? null,
-      designer: people.get(`${r.o.id}|design`) ?? null,
-      setter: people.get(`${r.o.id}|setting`) ?? null,
     })),
     total,
   };
 }
 
-/** Projektant (etap „design”) i setter (etap „setting”) zleceń – jak pipeline!E/F. */
-async function stagePeople(db: Db, orderIds: string[]) {
-  const out = new Map<string, string>();
-  if (!orderIds.length) return out;
-  const rows = await db
-    .select({ orderId: orderStages.orderId, stage: orderStages.stage, name: contractors.name })
-    .from(orderStages)
-    .innerJoin(contractors, eq(contractors.id, orderStages.contractorId))
-    .where(and(inArray(orderStages.orderId, orderIds), inArray(orderStages.stage, ["design", "setting"])));
-  for (const r of rows) {
-    const k = `${r.orderId}|${r.stage}`;
-    const prev = out.get(k);
-    if (!prev?.split(", ").includes(r.name)) out.set(k, prev ? `${prev}, ${r.name}` : r.name);
-  }
-  return out;
-}
+/** Drugi join tabeli users (setter) obok projektanta. */
+const setterUser = alias(users, "setter_user");
 
 /** Bieżący etap i podwykonawca dla listy zleceń. */
 export async function currentStages(db: Db, orderIds: string[]) {
@@ -177,8 +169,10 @@ export async function getOrder(db: Db, id: string, opts: { client: boolean } = {
 
 export type OrderInput = {
   clientId: string | null;
-  /** Opiekun (pracownik); ustawiany w akcji wg uprawnień – patrz server/order-access.ts. */
+  /** Projektant (konto pracownika, kolumna owner_id); ustawiany w akcji wg uprawnień – patrz server/order-access.ts. */
   ownerId?: string | null;
+  /** Setter (konto pracownika); przypisuje tylko osoba widząca wszystkie zlecenia. */
+  setterId?: string | null;
   orderDate: string | null;
   deadline: string | null;
   priority: string | null;

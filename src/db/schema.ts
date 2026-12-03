@@ -296,8 +296,13 @@ export const workshopOrders = pgTable(
   {
     id: id(),
     number: text("number").notNull().unique(),
-    /** Opiekun zlecenia (pracownik): pracownik z „własnymi zleceniami” widzi tylko te, których jest opiekunem. */
+    /**
+     * Projektant zlecenia (konto pracownika; kolumna w bazie: owner_id). Pracownik z „własnymi zleceniami”
+     * widzi zlecenia, w których jest projektantem albo setterem.
+     */
     ownerId: uuid("owner_id").references(() => users.id, { onDelete: "set null" }),
+    /** Setter zlecenia (konto pracownika) – razem z projektantem decyduje, kto widzi zlecenie. */
+    setterId: uuid("setter_id").references(() => users.id, { onDelete: "set null" }),
     /** Numer referencyjny projektu (arkusz pipeline!G „Google Drive #”). */
     referenceNo: text("reference_no"),
     /** Numer zamówienia z arkusza (pipeline!H, np. „01/02/2026” = 1. zamówienie w lutym 2026). */

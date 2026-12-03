@@ -156,7 +156,7 @@ describe("opiekun przy zapisie zlecenia", () => {
     session.user = admin;
     const id = await createdId(form({ ownerId: own.id }));
     expect(await ownerOf(id)).toBe(own.id);
-    expect((await a.saveOrderAction(id, {}, form({ ownerId: "zepsute" }))).error).toMatch(/opiekun/i);
+    expect((await a.saveOrderAction(id, {}, form({ ownerId: "zepsute" }))).error).toMatch(/projektant/i);
     expect(await ownerOf(id)).toBe(own.id);
     expect((await a.saveOrderAction(id, {}, form({ ownerId: "" }))).ok).toBeTruthy();
     expect(await ownerOf(id)).toBeNull();
@@ -273,5 +273,27 @@ describe("klient zlecenia a dostęp do danych klientów", () => {
     session.user = admin;
     expect((await a.saveOrderAction(theirs, {}, form({ designDescription: "admin" }))).ok).toBeTruthy();
     expect((await db.select().from(workshopOrders).where(eq(workshopOrders.id, theirs)))[0].highPotential).toBe(false);
+  });
+
+  it("setter: admin przypisuje i usuwa; „własne” nie zmieni settera (pole ignorowane); zły identyfikator – błąd", async () => {
+    session.user = admin;
+    expect((await a.saveOrderAction(theirs, {}, form({ setterId: own.id }))).ok).toBeTruthy();
+    const setter = async () => (await db.select().from(workshopOrders).where(eq(workshopOrders.id, theirs)))[0].setterId;
+    expect(await setter()).toBe(own.id);
+    session.user = other;
+    expect((await a.saveOrderAction(theirs, {}, form({ setterId: other.id, designDescription: "x" }))).ok).toBeTruthy();
+    expect(await setter()).toBe(own.id);
+    session.user = admin;
+    expect((await a.saveOrderAction(theirs, {}, form({ setterId: "zle" }))).error).toBeTruthy();
+    expect((await a.saveOrderAction(theirs, {}, form({ setterId: blocked.id }))).error).toMatch(/setter/i);
+    expect((await a.saveOrderAction(theirs, {}, form({ setterId: "" }))).ok).toBeTruthy();
+    expect(await setter()).toBeNull();
+  });
+
+  it("setter ma dostęp do zlecenia (zapis) jak projektant", async () => {
+    await db.update(workshopOrders).set({ setterId: own.id }).where(eq(workshopOrders.id, theirs));
+    session.user = own;
+    expect((await a.saveOrderAction(theirs, {}, form({ designDescription: "od settera" }))).ok).toBeTruthy();
+    await db.update(workshopOrders).set({ setterId: null }).where(eq(workshopOrders.id, theirs));
   });
 });

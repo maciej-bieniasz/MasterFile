@@ -6,6 +6,7 @@ import { normalizeName, normalizePhone } from "@/domain/text";
 import { audit } from "./audit";
 import { like, PAGE_SIZE } from "./common";
 import { seesClients, type Subject } from "./auth/policy";
+import { assignedTo } from "./order-access";
 
 export type ClientInput = {
   type: "b2c" | "b2b";
@@ -30,7 +31,7 @@ export async function listClients(db: Db, f: { q?: string; type?: string; page: 
   const orderCount = db
     .select({ clientId: workshopOrders.clientId, n: count().as("n"), revenue: sql<string>`coalesce(sum(${workshopOrders.revenueNet}),0)`.as("revenue") })
     .from(workshopOrders)
-    .where(and(isNull(workshopOrders.deletedAt), f.ordersOwner ? eq(workshopOrders.ownerId, f.ordersOwner) : undefined))
+    .where(and(isNull(workshopOrders.deletedAt), f.ordersOwner ? assignedTo(f.ordersOwner) : undefined))
     .groupBy(workshopOrders.clientId)
     .as("oc");
   const rows = await db
@@ -116,7 +117,7 @@ export async function clientActivity(db: Db, id: string, ordersOwner?: string) {
     db
       .select()
       .from(workshopOrders)
-      .where(and(eq(workshopOrders.clientId, id), isNull(workshopOrders.deletedAt), ordersOwner ? eq(workshopOrders.ownerId, ordersOwner) : undefined))
+      .where(and(eq(workshopOrders.clientId, id), isNull(workshopOrders.deletedAt), ordersOwner ? assignedTo(ordersOwner) : undefined))
       .orderBy(desc(workshopOrders.orderDate)),
     db
       .select({ sale: stoneSales, stone: stones })

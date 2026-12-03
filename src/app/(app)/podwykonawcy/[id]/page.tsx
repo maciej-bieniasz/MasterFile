@@ -12,7 +12,7 @@ import { can } from "@/server/auth/policy";
 import { stageList } from "@/server/common";
 import { saveContractorAction } from "../../dostawcy/actions";
 import { ContractorFields } from "../contractor-fields";
-import { ordersOwnerFilter } from "@/server/order-access";
+import { assignedTo, ordersOwnerFilter } from "@/server/order-access";
 
 export default async function ContractorPage({ params }: PageProps<"/podwykonawcy/[id]">) {
   // Zbiorczy widok prac podwykonawców – tylko admin (pracownik widzi wyłącznie zlecenia).
@@ -29,7 +29,7 @@ export default async function ContractorPage({ params }: PageProps<"/podwykonawc
     .from(orderStages)
     .innerJoin(workshopOrders, eq(workshopOrders.id, orderStages.orderId))
     .innerJoin(productionStages, eq(productionStages.code, orderStages.stage))
-    .where(and(eq(orderStages.contractorId, id), owner ? eq(workshopOrders.ownerId, owner) : undefined))
+    .where(and(eq(orderStages.contractorId, id), owner ? assignedTo(owner) : undefined))
     .orderBy(desc(workshopOrders.orderDate))
     .limit(200);
   const admin = can(user, "dictionaries.write");

@@ -52,7 +52,7 @@ export default async function StonePage({ params }: PageProps<"/kamienie/[id]">)
         <Stat
           label="Zlecenie"
           value={
-            !data.order ? "–" : seesAllOrders(user) || data.order.ownerId === user.id ? (
+            !data.order ? "–" : seesAllOrders(user) || data.order.ownerId === user.id || data.order.setterId === user.id ? (
               <Link className="underline" href={`/zlecenia/${data.order.id}`}>{data.order.number}</Link>
             ) : (
               data.order.number
