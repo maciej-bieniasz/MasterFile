@@ -42,7 +42,7 @@ export default async function SuppliersPage() {
             { key: "k", label: "Koszt PLN łącznie", align: "right", render: (r) => formatPln(r.cost) },
           ]}
         />
-        {can(user.role, "dictionaries.write") && (
+        {can(user, "dictionaries.write") && (
           <Card title="Nowy dostawca">
             <ActionForm action={saveSupplierAction.bind(null, null)} submitLabel="Dodaj">
               <FieldGrid cols={2}>

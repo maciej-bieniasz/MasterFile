@@ -11,6 +11,7 @@ import { clientActivity, getClient } from "@/server/clients";
 import { anonymizeClientAction, saveClientAction } from "../actions";
 import { ClientFields } from "../client-fields";
 import { sum } from "@/domain/decimal";
+import { ordersOwnerFilter } from "@/server/order-access";
 
 export default async function ClientPage({ params }: PageProps<"/klienci/[id]">) {
   const user = await requirePermission("clients.read");
@@ -18,8 +19,8 @@ export default async function ClientPage({ params }: PageProps<"/klienci/[id]">)
   const { db } = await getDb();
   const c = await getClient(db, id);
   if (!c) notFound();
-  const a = await clientActivity(db, id);
-  const money = can(user.role, "orders.finance");
+  const a = await clientActivity(db, id, ordersOwnerFilter(user));
+  const money = can(user, "orders.finance");
   const revenue = sum(
     ...a.orders.map((o) => o.revenueNet ?? 0),
     ...a.sales.map((s) => s.sale.revenueNet),
@@ -36,8 +37,8 @@ export default async function ClientPage({ params }: PageProps<"/klienci/[id]">)
         back={{ href: "/klienci", label: "Klienci" }}
         actions={
           <>
-            {can(user.role, "export") && <ButtonLink href={`/api/eksport/klient/${c.id}`}>Eksport danych (RODO)</ButtonLink>}
-            {can(user.role, "orders.write") && <ButtonLink href={`/zlecenia/nowe?klient=${c.id}`} variant="primary">Nowe zlecenie</ButtonLink>}
+            {can(user, "export") && <ButtonLink href={`/api/eksport/klient/${c.id}`}>Eksport danych (RODO)</ButtonLink>}
+            {can(user, "orders.write") && <ButtonLink href={`/zlecenia/nowe?klient=${c.id}`} variant="primary">Nowe zlecenie</ButtonLink>}
           </>
         }
       />
@@ -51,14 +52,14 @@ export default async function ClientPage({ params }: PageProps<"/klienci/[id]">)
       )}
       <div className="grid gap-4 lg:grid-cols-[2fr_3fr]">
         <Card title="Dane klienta">
-          {can(user.role, "clients.write") && !c.anonymizedAt ? (
+          {can(user, "clients.write") && !c.anonymizedAt ? (
             <ActionForm action={saveClientAction.bind(null, c.id)}>
               <ClientFields c={c} />
             </ActionForm>
           ) : (
             <p className="text-sm text-stone-600">Brak możliwości edycji.</p>
           )}
-          {can(user.role, "users.manage") && !c.anonymizedAt && (
+          {can(user, "users.manage") && !c.anonymizedAt && (
             <div className="mt-6 border-t border-stone-200 pt-3">
               <ActionForm
                 action={anonymizeClientAction.bind(null, c.id)}

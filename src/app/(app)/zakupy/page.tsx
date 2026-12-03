@@ -23,8 +23,8 @@ export default async function PurchasesPage({ searchParams }: PageProps<"/zakupy
         description={`Koszt PLN w wybranym zakresie: ${formatPln(cost)}`}
         actions={
           <>
-            {can(user.role, "export") && <ButtonLink href="/api/eksport/zakupy?format=xlsx">Eksport XLSX</ButtonLink>}
-            {can(user.role, "stones.write") && <ButtonLink href="/zakupy/nowy" variant="primary">Nowy zakup</ButtonLink>}
+            {can(user, "export") && <ButtonLink href="/api/eksport/zakupy?format=xlsx">Eksport XLSX</ButtonLink>}
+            {can(user, "stones.write") && <ButtonLink href="/zakupy/nowy" variant="primary">Nowy zakup</ButtonLink>}
           </>
         }
       />

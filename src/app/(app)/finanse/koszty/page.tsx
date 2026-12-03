@@ -20,7 +20,7 @@ export default async function FixedCostsPage({ searchParams }: PageProps<"/finan
   const year = Number(str(sp.rok) ?? new Date().getFullYear());
   const { db } = await getDb();
   const [rows, cats, labels] = await Promise.all([listFixedCosts(db, year), dictionaryOptions(db, "cost_category"), dictionaryLabels(db, "cost_category")]);
-  const write = can(user.role, "finance.write");
+  const write = can(user, "finance.write");
   const byMonth = new Map<string, typeof rows>();
   for (const r of rows) byMonth.set(r.month, [...(byMonth.get(r.month) ?? []), r]);
 

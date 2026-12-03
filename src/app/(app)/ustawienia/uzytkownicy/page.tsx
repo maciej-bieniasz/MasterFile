@@ -4,11 +4,32 @@ import { Checkbox, FieldGrid, SelectField, TextField } from "@/components/fields
 import { Badge, Card, PageHeader } from "@/components/ui";
 import { listUsers } from "@/server/admin";
 import { requirePermission } from "@/server/auth/dal";
-import { ROLE_LABELS } from "@/server/auth/policy";
+import { DEFAULT_STAFF_PERMISSIONS, PERMISSIONS, ROLE_LABELS } from "@/server/auth/policy";
 import { contractorOptions, str } from "@/server/common";
 import { saveUserAction } from "../actions";
 
 export const metadata = { title: "Użytkownicy" };
+
+/** Uprawnienia pracownika (dla admina i podwykonawcy ignorowane). */
+function PermissionFields({ selected }: { selected: readonly string[] }) {
+  return (
+    <fieldset className="rounded-md border border-line p-3">
+      <legend className="px-1 text-xs font-medium text-stone-600">Uprawnienia (tylko rola Pracownik)</legend>
+      <input type="hidden" name="permissions[]" value="" />
+      <div className="grid gap-2 sm:grid-cols-2">
+        {PERMISSIONS.map((p) => (
+          <label key={p.key} className="flex items-start gap-2 text-sm">
+            <input type="checkbox" name="permissions[]" value={p.key} defaultChecked={selected.includes(p.key)} className="mt-0.5 h-4 w-4" />
+            <span>
+              {p.label}
+              <span className="block text-xs text-stone-500">{p.desc}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
 
 const ROLE_OPTIONS = (["admin", "staff", "contractor"] as const).map((r) => ({ value: r, label: ROLE_LABELS[r] }));
 
@@ -46,6 +67,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/ustawienia
                   <SelectField label="Podwykonawca (dla roli podwykonawcy)" name="contractorId" options={contractors} defaultValue={u.contractorId} />
                 </FieldGrid>
                 <Checkbox label="Aktywny" name="active" defaultChecked={u.active} hint="Zablokowanie lub zmiana roli wylogowuje ze wszystkich urządzeń." />
+                <PermissionFields selected={u.permissions} />
               </ActionForm>
             </details>
           ))}
@@ -56,6 +78,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/ustawienia
             <TextField label="Imię i nazwisko" name="name" />
             <SelectField label="Rola" name="role" options={ROLE_OPTIONS} defaultValue={preContractor ? "contractor" : "staff"} allowEmpty={false} />
             <SelectField label="Podwykonawca" name="contractorId" options={contractors} defaultValue={preContractor} hint="wymagane dla roli podwykonawcy" />
+            <PermissionFields selected={DEFAULT_STAFF_PERMISSIONS} />
             <input type="hidden" name="active" value="on" />
           </ActionForm>
         </Card>

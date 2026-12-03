@@ -21,7 +21,7 @@ export default async function AppraisalPage({ params }: PageProps<"/ekspertyzy/[
   if (!data) notFound();
   const { a } = data;
   const r = a.result as AppraisalResultJson;
-  const write = can(user.role, "appraisals.write");
+  const write = can(user, "appraisals.write");
   const clients = await clientOptions(db);
 
   return (
@@ -74,7 +74,7 @@ export default async function AppraisalPage({ params }: PageProps<"/ekspertyzy/[
             )}
           </Card>
           <AttachmentsCard entityType="appraisal" entityId={a.id} files={data.files} canWrite={write} title="Zdjęcia i certyfikaty" />
-          {can(user.role, "audit.read") && <AuditTrail entityType="appraisal" entityId={a.id} />}
+          {can(user, "audit.read") && <AuditTrail entityType="appraisal" entityId={a.id} />}
         </div>
       </div>
     </>

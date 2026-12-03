@@ -2,6 +2,8 @@
  * Ograniczenia CHECK: baza sama odrzuca wartości, które nie mają sensu biznesowego
  * (walidacja w aplikacji ich nie zastępuje). Baza w pamięci, dane zmyślone.
  */
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type DbHandle } from "./client";
@@ -82,11 +84,14 @@ describe("ograniczenia CHECK w bazie", () => {
   });
 
   it("migracja 0005 dodaje ograniczenia jako NOT VALID (nie blokuje bazy ze starymi danymi z arkusza)", async () => {
-    const r = (await run(`select conname, convalidated from pg_constraint where contype = 'c' and connamespace = 'public'::regnamespace and conname like '%_check'`)) as unknown as {
+    const names = [...readFileSync(path.resolve(__dirname, "../../drizzle/0005_check_constraints.sql"), "utf8").matchAll(/ADD CONSTRAINT "(\w+)"/g)].map((m) => m[1]);
+    expect(names).toHaveLength(19);
+    const r = (await run(`select conname, convalidated from pg_constraint where contype = 'c' and connamespace = 'public'::regnamespace`)) as unknown as {
       rows: { conname: string; convalidated: boolean }[];
     };
-    expect(r.rows.length).toBeGreaterThanOrEqual(19);
-    expect(r.rows.filter((x) => x.convalidated).map((x) => x.conname)).toEqual([]);
+    const of0005 = r.rows.filter((x) => names.includes(x.conname));
+    expect(of0005).toHaveLength(19);
+    expect(of0005.filter((x) => x.convalidated).map((x) => x.conname)).toEqual([]);
   });
 
   it("istnieją ograniczenia dla pozostałych tabel z kwotami i VAT", async () => {

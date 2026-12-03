@@ -35,26 +35,78 @@ export const ACTIONS = [
 ] as const;
 export type Action = (typeof ACTIONS)[number];
 
-const STAFF_DENY = new Set<Action>([
-  "rates.write",
-  "margins.write",
-  "settings.write",
-  "finance.read",
-  "finance.write",
-  "export.finance",
-  "import",
-  "users.manage",
-  "audit.read",
-  "dictionaries.write",
-  "portal.use",
-]);
+/**
+ * Uprawnienia per pracownik (przeniesione z gałęzi feature/uprawnienia starej aplikacji).
+ * Admin ma wszystko niezależnie od listy, podwykonawca tylko portal; pracownik – to, co zaznaczy admin.
+ */
+export const PERMISSIONS = [
+  { key: "orders.own", label: "Zlecenia – własne", desc: "Widzi i edytuje zlecenia, których jest opiekunem; nowe zlecenia zakłada na siebie" },
+  { key: "orders.all", label: "Zlecenia – wszystkie", desc: "Widzi wszystkie zlecenia i przypisuje opiekunów" },
+  { key: "orders.finance", label: "Kwoty w zleceniach", desc: "Koszty, przychód, marża i faktury zleceń" },
+  { key: "finance", label: "Finanse firmy", desc: "P&L, koszty stałe, raport marż, eksport finansów" },
+  { key: "clients", label: "Klienci i leady", desc: "Baza klientów i leady" },
+  { key: "stones", label: "Kamienie i zakupy", desc: "Magazyn kamieni, zakupy, sprzedaż kamieni" },
+  { key: "products", label: "Biżuteria na sprzedaż", desc: "Produkty (SKU) i ceny" },
+  { key: "appraisals", label: "Ekspertyzy", desc: "Wyceny i ekspertyzy" },
+  { key: "service", label: "Serwis", desc: "Zlecenia serwisowe" },
+  { key: "calculators", label: "Kalkulatory i kursy", desc: "Kalkulatory wycen, skup złota, podgląd kursów" },
+  { key: "export", label: "Eksport danych", desc: "Eksport XLSX/CSV (bez finansów)" },
+] as const;
+export type Permission = (typeof PERMISSIONS)[number]["key"];
+const KNOWN = new Set<string>(PERMISSIONS.map((p) => p.key));
 
-export function can(role: Role | null | undefined, action: Action): boolean {
-  if (!role) return false;
-  if (role === "admin") return action !== "portal.use";
-  if (role === "staff") return !STAFF_DENY.has(action);
+/** Dostęp obecnych pracowników sprzed tej zmiany (nadawany w migracji) – wszystko poza finansami firmy. */
+export const ALL_STAFF_PERMISSIONS: Permission[] = PERMISSIONS.map((p) => p.key).filter((k) => k !== "finance");
+/** Nowy pracownik: tylko zlecenia, których jest opiekunem. */
+export const DEFAULT_STAFF_PERMISSIONS: Permission[] = ["orders.own"];
+
+/** Akcja → uprawnienia, z których dowolne ją odblokowuje. Akcji spoza mapy pracownik nie dostaje (tylko admin). */
+const GRANTS: Partial<Record<Action, Permission[]>> = {
+  "orders.read": ["orders.own", "orders.all"],
+  "orders.write": ["orders.own", "orders.all"],
+  "orders.finance": ["orders.finance"],
+  "finance.read": ["finance"],
+  "finance.write": ["finance"],
+  "export.finance": ["finance"],
+  "clients.read": ["clients"],
+  "clients.write": ["clients"],
+  "stones.read": ["stones"],
+  "stones.write": ["stones"],
+  "products.read": ["products"],
+  "products.write": ["products"],
+  "appraisals.read": ["appraisals"],
+  "appraisals.write": ["appraisals"],
+  "service.read": ["service"],
+  "service.write": ["service"],
+  "calculators.use": ["calculators"],
+  "rates.read": ["calculators"],
+  export: ["export"],
+};
+
+export interface Subject {
+  role: Role;
+  permissions?: readonly string[] | null;
+}
+
+export function can(user: Subject | null | undefined, action: Action): boolean {
+  if (!user) return false;
+  if (user.role === "admin") return action !== "portal.use";
   // Podwykonawca: wyłącznie portal (filtrowanie wierszy i pól w module portalu).
-  return action === "portal.use";
+  if (user.role === "contractor") return action === "portal.use";
+  const grants = GRANTS[action];
+  return !!grants && grants.some((g) => user.permissions?.includes(g));
+}
+
+/** Czy widzi wszystkie zlecenia (a nie tylko te, których jest opiekunem) i może przypisywać opiekunów. */
+export function seesAllOrders(user: Subject | null | undefined): boolean {
+  if (!user) return false;
+  return user.role === "admin" || (user.role === "staff" && !!user.permissions?.includes("orders.all"));
+}
+
+/** Lista uprawnień z formularza/bazy: tylko znane klucze, bez duplikatów, kolejność zachowana. */
+export function parsePermissions(raw: unknown): Permission[] {
+  const arr = typeof raw === "string" ? [raw] : Array.isArray(raw) ? raw : [];
+  return [...new Set(arr.filter((p): p is Permission => typeof p === "string" && KNOWN.has(p)))];
 }
 
 export const ROLE_LABELS: Record<Role, string> = {
@@ -62,3 +114,25 @@ export const ROLE_LABELS: Record<Role, string> = {
   staff: "Pracownik",
   contractor: "Podwykonawca",
 };
+
+/** Eksport: oprócz „export” potrzebny dostęp do danych, które się eksportuje. */
+const EXPORT_REQUIRES: Record<string, Action[]> = {
+  klienci: ["export", "clients.read"],
+  klient: ["export", "clients.read"],
+  zlecenia: ["export", "orders.read"],
+  zakupy: ["export", "stones.read"],
+  kamienie: ["export", "stones.read"],
+  produkty: ["export", "products.read"],
+  pnl: ["export.finance"],
+};
+
+export function canExport(user: Subject | null | undefined, typ: string): boolean {
+  const req = EXPORT_REQUIRES[typ];
+  return !!req && req.every((a) => can(user, a));
+}
+
+export class ForbiddenError extends Error {
+  constructor(action: string) {
+    super(`Brak uprawnień: ${action}`);
+  }
+}

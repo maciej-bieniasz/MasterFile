@@ -18,7 +18,7 @@ export default async function LeadPage({ params }: PageProps<"/leady/[id]">) {
   const l = await getLead(db, id);
   if (!l) notFound();
   const channels = await dictionaryOptions(db, "lead_channel");
-  const write = can(user.role, "clients.write");
+  const write = can(user, "clients.write");
   return (
     <>
       <PageHeader title={l.name} back={{ href: "/leady", label: "Leady" }} />
@@ -48,7 +48,7 @@ export default async function LeadPage({ params }: PageProps<"/leady/[id]">) {
               <p className="text-sm text-stone-500">Brak uprawnień.</p>
             )}
           </Card>
-          {can(user.role, "audit.read") && <AuditTrail entityType="lead" entityId={l.id} />}
+          {can(user, "audit.read") && <AuditTrail entityType="lead" entityId={l.id} />}
         </div>
       </div>
     </>

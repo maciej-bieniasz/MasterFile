@@ -16,7 +16,7 @@ export default async function ClientsPage({ searchParams }: PageProps<"/klienci"
   const page = pageOf(sp);
   const { db } = await getDb();
   const { rows, total } = await listClients(db, { q, type, page });
-  const showMoney = can(user.role, "orders.finance");
+  const showMoney = can(user, "orders.finance");
 
   return (
     <>
@@ -24,8 +24,8 @@ export default async function ClientsPage({ searchParams }: PageProps<"/klienci"
         title="Klienci"
         actions={
           <>
-            {can(user.role, "export") && <ButtonLink href={`/api/eksport/klienci?format=xlsx${q ? `&q=${encodeURIComponent(q)}` : ""}`}>Eksport XLSX</ButtonLink>}
-            {can(user.role, "clients.write") && (
+            {can(user, "export") && <ButtonLink href={`/api/eksport/klienci?format=xlsx${q ? `&q=${encodeURIComponent(q)}` : ""}`}>Eksport XLSX</ButtonLink>}
+            {can(user, "clients.write") && (
               <ButtonLink href="/klienci/nowy" variant="primary">
                 Nowy klient
               </ButtonLink>

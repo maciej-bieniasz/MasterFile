@@ -15,7 +15,7 @@ export default async function ProductsPage({ searchParams }: PageProps<"/produkt
   const f = { q: str(sp.q), status: str(sp.status), collection: str(sp.kolekcja), tier: str(sp.polka), page: pageOf(sp) };
   const { db } = await getDb();
   const [{ rows, total }, opts, collections] = await Promise.all([listProducts(db, f), productFormOptions(db), dictionaryLabels(db, "collection")]);
-  const money = can(user.role, "orders.finance");
+  const money = can(user, "orders.finance");
 
   return (
     <>
@@ -23,9 +23,9 @@ export default async function ProductsPage({ searchParams }: PageProps<"/produkt
         title="Biżuteria na sprzedaż"
         actions={
           <>
-            {can(user.role, "products.write") && <ButtonLink href="/produkty/przelicz">Przelicz wg ceny złota</ButtonLink>}
-            {can(user.role, "export") && <ButtonLink href="/api/eksport/produkty?format=xlsx">Eksport XLSX</ButtonLink>}
-            {can(user.role, "products.write") && <ButtonLink href="/produkty/nowy" variant="primary">Nowy produkt</ButtonLink>}
+            {can(user, "products.write") && <ButtonLink href="/produkty/przelicz">Przelicz wg ceny złota</ButtonLink>}
+            {can(user, "export") && <ButtonLink href="/api/eksport/produkty?format=xlsx">Eksport XLSX</ButtonLink>}
+            {can(user, "products.write") && <ButtonLink href="/produkty/nowy" variant="primary">Nowy produkt</ButtonLink>}
           </>
         }
       />

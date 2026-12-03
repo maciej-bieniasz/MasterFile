@@ -25,7 +25,7 @@ export default async function BuybackCalcPage() {
         action={buybackAction}
         canSave={false}
         extraButtons={
-          can(user.role, "service.write") ? (
+          can(user, "service.write") ? (
             <button name="register" value="1" className="rounded border border-line bg-white px-4 py-2 text-sm hover:bg-stone-50">
               Policz i zapisz transakcję skupu
             </button>

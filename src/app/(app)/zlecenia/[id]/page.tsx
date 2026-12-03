@@ -10,7 +10,7 @@ import { formatDate, formatNum, formatPct, formatPln } from "@/lib/format";
 import { COST_LINE_LABELS, ORDER_STATUS, STAGE_STATUS, STONE_LOCATION, options, recordOptions } from "@/lib/labels";
 import { rateGrossProfit } from "@/domain/pricing";
 import { requirePermission } from "@/server/auth/dal";
-import { can } from "@/server/auth/policy";
+import { can, seesAllOrders } from "@/server/auth/policy";
 import { contractorOptions, stageList } from "@/server/common";
 import { orderFormOptions } from "@/server/order-options";
 import { getOrder, weightsOf } from "@/server/orders";
@@ -32,6 +32,7 @@ import {
   updateStageAction,
 } from "../actions";
 import { OrderFields } from "../order-fields";
+import { hasOrderAccess } from "@/server/order-access";
 
 const RATING = {
   reject: { label: "Poniżej progu – do odrzucenia", color: "red" },
@@ -44,13 +45,15 @@ export default async function OrderPage({ params }: PageProps<"/zlecenia/[id]">)
   const user = await requirePermission("orders.read");
   const { id } = await params;
   const { db } = await getDb();
+  // Pracownik z „własnymi zleceniami”: cudze zlecenie wygląda jak nieistniejące.
+  if (!(await hasOrderAccess(db, user, id))) notFound();
   const data = await getOrder(db, id);
   if (!data) notFound();
   const { o, client } = data;
-  const money = can(user.role, "orders.finance");
-  const write = can(user.role, "orders.write");
+  const money = can(user, "orders.finance");
+  const write = can(user, "orders.write");
   const [opts, contractors, allStages, settings, freeStones] = await Promise.all([
-    orderFormOptions(db),
+    orderFormOptions(db, { owners: seesAllOrders(user), currentOwnerId: data.o.ownerId }),
     contractorOptions(db),
     stageList(db),
     loadSettings(db),
@@ -289,7 +292,7 @@ export default async function OrderPage({ params }: PageProps<"/zlecenia/[id]">)
           )}
 
           <AttachmentsCard entityType="order" entityId={o.id} files={data.files} canWrite={write} showVisibility />
-          {can(user.role, "audit.read") && <AuditTrail entityType="order" entityId={o.id} />}
+          {can(user, "audit.read") && <AuditTrail entityType="order" entityId={o.id} />}
 
           {money && (
             <Card title="Usuwanie">

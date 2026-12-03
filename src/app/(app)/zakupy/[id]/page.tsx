@@ -22,7 +22,7 @@ export default async function PurchasePage({ params }: PageProps<"/zakupy/[id]">
   const data = await getPurchase(db, id);
   if (!data) notFound();
   const { p } = data;
-  const write = can(user.role, "stones.write");
+  const write = can(user, "stones.write");
   const [suppliers, settlement] = await Promise.all([supplierOptions(db), dictionaryOptions(db, "settlement_code")]);
 
   return (
@@ -67,7 +67,7 @@ export default async function PurchasePage({ params }: PageProps<"/zakupy/[id]">
         </div>
         <div className="space-y-4">
           <AttachmentsCard entityType="purchase" entityId={p.id} files={data.files} canWrite={write} title="Proformy, faktury, zdjęcia" />
-          {can(user.role, "audit.read") && <AuditTrail entityType="purchase" entityId={p.id} />}
+          {can(user, "audit.read") && <AuditTrail entityType="purchase" entityId={p.id} />}
           {write && (
             <Card title="Usuwanie">
               <ActionForm action={deletePurchaseAction.bind(null, p.id)} submitLabel="Usuń zakup" confirm="Usunąć zakup razem z jego kamieniami?">

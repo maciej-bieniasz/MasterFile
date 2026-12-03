@@ -1,6 +1,6 @@
 import { and, desc, eq } from "drizzle-orm";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { getDb } from "@/db/client";
 import { contractors, orderStages, productionStages, users, workshopOrders } from "@/db/schema";
 import { ActionForm } from "@/components/action-form";
@@ -8,35 +8,39 @@ import { Badge, ButtonLink, Card, DataTable, PageHeader } from "@/components/ui"
 import { formatDate } from "@/lib/format";
 import { STAGE_STATUS } from "@/lib/labels";
 import { requirePermission } from "@/server/auth/dal";
-import { can } from "@/server/auth/policy";
+import { can, seesAllOrders } from "@/server/auth/policy";
 import { stageList } from "@/server/common";
 import { saveContractorAction } from "../../dostawcy/actions";
 import { ContractorFields } from "../contractor-fields";
+import { ordersOwnerFilter } from "@/server/order-access";
 
 export default async function ContractorPage({ params }: PageProps<"/podwykonawcy/[id]">) {
   const user = await requirePermission("orders.read");
+  // Zbiorczy widok prac podwykonawców – tylko dla osób widzących wszystkie zlecenia.
+  if (!seesAllOrders(user)) redirect("/?brak-dostepu=orders.all");
   const { id } = await params;
   const { db } = await getDb();
   const [c] = await db.select().from(contractors).where(eq(contractors.id, id));
   if (!c) notFound();
   const stages = await stageList(db);
+  const owner = ordersOwnerFilter(user);
   const [account] = await db.select().from(users).where(eq(users.contractorId, id));
   const work = await db
     .select({ st: orderStages, o: workshopOrders, label: productionStages.label })
     .from(orderStages)
     .innerJoin(workshopOrders, eq(workshopOrders.id, orderStages.orderId))
     .innerJoin(productionStages, eq(productionStages.code, orderStages.stage))
-    .where(and(eq(orderStages.contractorId, id)))
+    .where(and(eq(orderStages.contractorId, id), owner ? eq(workshopOrders.ownerId, owner) : undefined))
     .orderBy(desc(workshopOrders.orderDate))
     .limit(200);
-  const admin = can(user.role, "dictionaries.write");
+  const admin = can(user, "dictionaries.write");
 
   return (
     <>
       <PageHeader
         title={c.name}
         back={{ href: "/podwykonawcy", label: "Podwykonawcy" }}
-        actions={can(user.role, "users.manage") && !account ? <ButtonLink href={`/ustawienia/uzytkownicy?podwykonawca=${c.id}`}>Utwórz konto do portalu</ButtonLink> : null}
+        actions={can(user, "users.manage") && !account ? <ButtonLink href={`/ustawienia/uzytkownicy?podwykonawca=${c.id}`}>Utwórz konto do portalu</ButtonLink> : null}
       />
       <div className="grid gap-4 lg:grid-cols-[2fr_3fr]">
         <Card title="Dane">

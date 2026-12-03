@@ -21,7 +21,7 @@ export default async function TicketPage({ params }: PageProps<"/serwis/[id]">) 
   const data = await getTicket(db, id);
   if (!data) notFound();
   const { t } = data;
-  const write = can(user.role, "service.write");
+  const write = can(user, "service.write");
   const [clients, types, priority, typeLabels] = await Promise.all([
     clientOptions(db),
     dictionaryOptions(db, "service_type"),
@@ -44,7 +44,7 @@ export default async function TicketPage({ params }: PageProps<"/serwis/[id]">) 
         </Card>
         <div className="space-y-4">
           <AttachmentsCard entityType="service" entityId={t.id} files={data.files} canWrite={write} />
-          {can(user.role, "audit.read") && <AuditTrail entityType="service" entityId={t.id} />}
+          {can(user, "audit.read") && <AuditTrail entityType="service" entityId={t.id} />}
         </div>
       </div>
     </>

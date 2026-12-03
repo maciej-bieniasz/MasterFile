@@ -40,7 +40,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leady">) {
           />
           <Pagination page={f.page} pageSize={PAGE_SIZE} total={total} params={{ q: f.q, status: f.status }} />
         </div>
-        {can(user.role, "clients.write") && (
+        {can(user, "clients.write") && (
           <Card title="Nowy lead">
             <ActionForm action={saveLeadAction.bind(null, null)} submitLabel="Dodaj">
               <LeadFields channels={channels} />

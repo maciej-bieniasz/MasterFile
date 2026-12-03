@@ -56,7 +56,7 @@ export default async function PnlPage({ searchParams }: PageProps<"/finanse/pnl"
           <>
             <ButtonLink href={`?rok=${year - 1}`}>← {year - 1}</ButtonLink>
             <ButtonLink href={`?rok=${year + 1}`}>{year + 1} →</ButtonLink>
-            {can(user.role, "export.finance") && <ButtonLink href={`/api/eksport/pnl?rok=${year}`}>Eksport XLSX</ButtonLink>}
+            {can(user, "export.finance") && <ButtonLink href={`/api/eksport/pnl?rok=${year}`}>Eksport XLSX</ButtonLink>}
           </>
         }
       />
@@ -104,7 +104,7 @@ export default async function PnlPage({ searchParams }: PageProps<"/finanse/pnl"
       <p className="mt-2 text-xs text-stone-500">
         Koszty stałe wprowadzasz w <Link className="underline" href="/finanse/koszty">Koszty stałe</Link>. Skup złota nie jest tu kosztem (to zakup towaru).
       </p>
-      {can(user.role, "finance.write") && (
+      {can(user, "finance.write") && (
         <Card title="Wpis ręczny (np. przychód spoza systemu)" className="mt-4">
           <ActionForm action={addManualPnlAction} submitLabel="Dodaj">
             <FieldGrid cols={4}>

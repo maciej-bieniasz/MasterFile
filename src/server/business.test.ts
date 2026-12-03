@@ -9,7 +9,7 @@ import { createClient, findDuplicates } from "./clients";
 import { setManualRate } from "./market/service";
 import { addCostLine, createOrder, getOrder, recalcOrder, updateStage } from "./orders";
 import { addStoneToPurchase, createPurchase, sellStone } from "./stones";
-import { createRuleSet } from "./admin";
+import { createRuleSet, createUser, updateUser } from "./admin";
 import { marginRuleSets } from "@/db/schema";
 
 let h: DbHandle;
@@ -222,5 +222,23 @@ describe("reguły marży", () => {
       createRuleSet(h.db, userId, { version: "test-zly", validFrom: "2026-12-02", note: null, rules: [{ category: "lab", caratFrom: null, caratTo: null, multiplier: "0" }] } as Parameters<typeof createRuleSet>[2]),
     ).rejects.toThrow();
     expect(await h.db.select().from(marginRuleSets)).toHaveLength(before);
+  });
+});
+
+describe("uprawnienia użytkowników", () => {
+  it("nowy pracownik bez wskazania: tylko własne zlecenia; podwykonawca i admin: pusta lista", async () => {
+    const s = await createUser(h.db, userId, { email: "nowy@test", name: null, role: "staff", contractorId: null });
+    expect(s.permissions).toEqual(["orders.own"]);
+    const a = await createUser(h.db, userId, { email: "adm@test", name: null, role: "admin", contractorId: null, permissions: ["finance"] });
+    expect(a.permissions).toEqual([]);
+  });
+
+  it("zapis uprawnień: tylko znane klucze; zmiana roli na admina czyści listę", async () => {
+    const s = await createUser(h.db, userId, { email: "p2@test", name: null, role: "staff", contractorId: null, permissions: ["orders.all", "finance"] });
+    expect(s.permissions).toEqual(["orders.all", "finance"]);
+    const u1 = await updateUser(h.db, userId, s.id, { name: null, role: "staff", contractorId: null, active: true, permissions: ["clients", "root" as never] });
+    expect(u1.permissions).toEqual(["clients"]);
+    const u2 = await updateUser(h.db, userId, s.id, { name: null, role: "admin", contractorId: null, active: true, permissions: ["clients"] });
+    expect(u2.permissions).toEqual([]);
   });
 });

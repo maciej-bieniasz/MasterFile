@@ -1,4 +1,4 @@
-import { desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import type { NextRequest } from "next/server";
 import { getDb } from "@/db/client";
 import { clients, products, stonePurchases, stones, suppliers, workshopOrders } from "@/db/schema";
@@ -7,19 +7,20 @@ import { todayIso } from "@/domain/workflow";
 import { DELIVERY_STATUS, ORDER_STATUS, PAYMENT_STATUS, PRODUCT_STATUS, STONE_LOCATION, STONE_PURPOSE } from "@/lib/labels";
 import { audit } from "@/server/audit";
 import { currentUser } from "@/server/auth/dal";
-import { can } from "@/server/auth/policy";
+import { can, canExport } from "@/server/auth/policy";
 import { pnl, REVENUE_STREAMS, type Stream } from "@/server/finance";
 import { fileResponse, toCsv, toXlsx, type Col, type Sheet } from "@/server/export";
 import { currentStages } from "@/server/orders";
 import { sum } from "@/domain/decimal";
+import { ordersOwnerFilter } from "@/server/order-access";
 
 const MONTHS = ["sty", "lut", "mar", "kwi", "maj", "cze", "lip", "sie", "wrz", "paź", "lis", "gru"];
 
 export async function GET(req: NextRequest, ctx: RouteContext<"/api/eksport/[typ]">) {
   const { typ } = await ctx.params;
   const user = await currentUser();
-  if (!user || !can(user.role, "export")) return new Response("Brak dostępu", { status: 403 });
-  const money = can(user.role, "orders.finance");
+  if (!user || !canExport(user, typ)) return new Response("Brak dostępu", { status: 403 });
+  const money = can(user, "orders.finance");
   const format = req.nextUrl.searchParams.get("format") === "csv" ? "csv" : "xlsx";
   const { db } = await getDb();
   let sheet: Sheet;
@@ -44,11 +45,12 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/eksport/[typ
       break;
     }
     case "zlecenia": {
+      const owner = ordersOwnerFilter(user);
       const rows = await db
         .select({ o: workshopOrders, client: clients.name })
         .from(workshopOrders)
         .leftJoin(clients, eq(clients.id, workshopOrders.clientId))
-        .where(isNull(workshopOrders.deletedAt))
+        .where(and(isNull(workshopOrders.deletedAt), owner ? eq(workshopOrders.ownerId, owner) : undefined))
         .orderBy(desc(workshopOrders.number));
       const stages = await currentStages(db, rows.map((r) => r.o.id));
       const cols: Col[] = [
@@ -173,7 +175,7 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/eksport/[typ
       break;
     }
     case "pnl": {
-      if (!can(user.role, "export.finance")) return new Response("Brak dostępu", { status: 403 });
+      if (!can(user, "export.finance")) return new Response("Brak dostępu", { status: 403 });
       const year = Number(req.nextUrl.searchParams.get("rok") ?? new Date().getFullYear());
       const months = await pnl(db, year);
       const line = (label: string, get: (m: (typeof months)[number]) => string) => ({

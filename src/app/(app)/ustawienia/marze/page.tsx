@@ -25,7 +25,7 @@ export default async function MarginRulesPage({ searchParams }: PageProps<"/usta
   const shownId = str(sp.wersja) ?? active?.id;
   const shown = shownId ? await rulesOf(db, shownId) : [];
   const shownSet = sets.find((s) => s.id === shownId);
-  const editable = can(user.role, "margins.write");
+  const editable = can(user, "margins.write");
   const blankRows = 4;
 
   return (

@@ -3,8 +3,9 @@ import { getDb } from "@/db/client";
 import { contractors, orderStages, users } from "@/db/schema";
 import { ActionForm } from "@/components/action-form";
 import { Badge, Card, DataTable, PageHeader } from "@/components/ui";
+import { redirect } from "next/navigation";
 import { requirePermission } from "@/server/auth/dal";
-import { can } from "@/server/auth/policy";
+import { can, seesAllOrders } from "@/server/auth/policy";
 import { stageList } from "@/server/common";
 import { saveContractorAction } from "../dostawcy/actions";
 import { ContractorFields } from "./contractor-fields";
@@ -13,6 +14,8 @@ export const metadata = { title: "Podwykonawcy" };
 
 export default async function ContractorsPage() {
   const user = await requirePermission("orders.read");
+  // Zbiorczy widok prac podwykonawców – tylko dla osób widzących wszystkie zlecenia.
+  if (!seesAllOrders(user)) redirect("/?brak-dostepu=orders.all");
   const { db } = await getDb();
   const stages = await stageList(db);
   const labels = Object.fromEntries(stages.map((s) => [s.code, s.label]));
@@ -44,7 +47,7 @@ export default async function ContractorsPage() {
             { key: "a", label: "", render: (r) => (!r.c.active ? <Badge color="red">nieaktywny</Badge> : null) },
           ]}
         />
-        {can(user.role, "dictionaries.write") && (
+        {can(user, "dictionaries.write") && (
           <Card title="Nowy podwykonawca">
             <ActionForm action={saveContractorAction.bind(null, null)} submitLabel="Dodaj">
               <ContractorFields stages={stages} showRates />

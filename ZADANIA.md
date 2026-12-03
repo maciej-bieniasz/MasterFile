@@ -8,7 +8,6 @@ Zasady (dla wszystkich sesji):
 
 ## Do zrobienia
 
-- [ ] Przenieść logikę z gałęzi feature/uprawnienia (role pracowników, przypisywanie zadań) do nowej aplikacji
 - [ ] Walidacja Zod na pozostałych granicach: rok z URL (finanse/pnl, finanse/koszty, api/eksport) i z `fd.get("year")` w import/actions.ts; `pieces`, `repeatMonths`, `sortOrder` jako int w Zod (dziś Math.round(Number) po cichu zaokrągla „1.5” do 2); ustawienia/actions.ts:29 `Number(value) <= 0`
 - [ ] Import: rok numeracji z `new Date().toISOString()` (UTC) w commit.ts:121 i :325 → todayIso() (Europe/Warsaw); `r.num` – napisy z separatorem tysięcy („1.234,56”) obcinane do „1.234”: odrzucać z ostrzeżeniem
 - [ ] VAT 23% wpisany na sztywno (finance.ts:84, finanse/marze, serwis/actions, import) → jedna stała / netFromGross
@@ -18,8 +17,11 @@ Zasady (dla wszystkich sesji):
 - [ ] Dodatkowe ograniczenia do decyzji: workshop_orders.metal_cost ≥ 0, products.total_cost_net ≥ 0, gold_buybacks.buy_ratio w (0, 1], cost_lines: waluta ⇔ kurs; czy przychód serwisu może być ujemny (zwrot)?
 - [ ] Wyświetlanie i eksport przez Number (format.ts, export.ts toNum, porównania zera na stronach) – niskie ryzyko, do decimal przy okazji
 - [ ] Projekty: osobna zakładka „Projekty” (nr ref., nazwa, opis, link do Dysku, projektant); zlecenie wybiera projekt z listy; karta projektu pokazuje wszystkie zlecenia i klientów — WSTRZYMANE: projekt to NIE nr z kolumny G; czeka na opis, czym jest projekt i skąd go brać. Klient zawsze najpierw w zakładce Klienci (bez dodawania z formularza zlecenia)
+- [ ] Uprawnienia – dokończenie: istniejące zlecenia nie mają opiekuna (owner_id NULL) – ustalić, czy uzupełnić z historii (audit_log „create”) zanim komuś odbierze się „Zlecenia – wszystkie”; lista klientów liczy zlecenia/przychód ze wszystkich zleceń (clients.ts:28); karta kamienia pokazuje numer cudzego zlecenia; testy akcji zleceń dla pracownika „własne” (cudze orderId → brak zmian)
 
 ## Zrobione
+
+- [x] 2026-12-03 Uprawnienia per pracownik (migracja 0006: obecni pracownicy bez zmian, nowi – tylko własne zlecenia), opiekun zlecenia, izolacja zleceń (listy, karta, PDF, pliki, eksport, pulpit), eksport wymaga dostępu do modułu, kamień przypinany tylko gdy wolny, checkboxy uprawnień w Użytkownikach; menu pracownika w wersji podstawowej bez Kamieni, Usług, Kalkulatorów i Administracji
 
 - [x] 2026-12-03 Środowisko jakości: CLAUDE.md, hooki, data-reviewer, CI, cotygodniowe testy
 - [x] 2026-12-03 Kod na GitHubie: gałąź feature/nowa-aplikacja

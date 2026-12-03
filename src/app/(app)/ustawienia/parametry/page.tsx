@@ -79,7 +79,7 @@ export default async function RatesPage() {
               ]}
             />
           </Card>
-          {can(user.role, "rates.write") && (
+          {can(user, "rates.write") && (
             <Card title="Wpis ręczny">
               <ActionForm action={manualRateAction} submitLabel="Zapisz">
                 <FieldGrid cols={2}>

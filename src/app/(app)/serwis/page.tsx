@@ -17,7 +17,7 @@ export default async function ServicePage({ searchParams }: PageProps<"/serwis">
   const [{ rows, total }, types, typeLabels] = await Promise.all([listTickets(db, f), dictionaryOptions(db, "service_type"), dictionaryLabels(db, "service_type")]);
   return (
     <>
-      <PageHeader title="Zlecenia serwisowe" actions={can(user.role, "service.write") && <ButtonLink href="/serwis/nowe" variant="primary">Nowe zlecenie serwisowe</ButtonLink>} />
+      <PageHeader title="Zlecenia serwisowe" actions={can(user, "service.write") && <ButtonLink href="/serwis/nowe" variant="primary">Nowe zlecenie serwisowe</ButtonLink>} />
       <FilterBar>
         <SearchInput defaultValue={f.q} placeholder="Przedmiot, klient, uwagi" />
         <FilterSelect name="status" label="Status" defaultValue={f.status} options={options(TICKET_STATUS)} />

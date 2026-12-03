@@ -1,0 +1,119 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+vi.mock("server-only", () => ({}));
+import { eq } from "drizzle-orm";
+import { createDb, type DbHandle } from "@/db/client";
+import { seed } from "@/db/seed";
+import { clients, orderStages, stones, users, workshopOrders } from "@/db/schema";
+import { ForbiddenError } from "./auth/policy";
+import { assertOrderAccess, assertStageInOrder, assertValidOwner, hasOrderAccess, ordersOwnerFilter, resolveOwner } from "./order-access";
+import { exportClientData } from "./clients";
+import { attachStoneToOrder } from "./orders";
+import { listOrders } from "./orders";
+
+let h: DbHandle;
+type U = typeof users.$inferSelect;
+let admin: U, all: U, own: U, other: U;
+let mine: string, theirs: string, stageOfTheirs: string;
+
+beforeAll(async () => {
+  h = await createDb("pglite://memory");
+  await h.migrate();
+  await seed(h.db);
+  [admin, all, own, other] = await h.db
+    .insert(users)
+    .values([
+      { email: "a@test", role: "admin" },
+      { email: "w@test", role: "staff", permissions: ["orders.all"] },
+      { email: "o@test", role: "staff", permissions: ["orders.own"] },
+      { email: "x@test", role: "staff", permissions: ["orders.own"] },
+    ])
+    .returning();
+  [{ id: mine }, { id: theirs }] = await h.db
+    .insert(workshopOrders)
+    .values([
+      { number: "PR-2026-9001", ownerId: own.id },
+      { number: "PR-2026-9002", ownerId: other.id },
+      { number: "PR-2026-9003", ownerId: null },
+    ])
+    .returning();
+  [{ id: stageOfTheirs }] = await h.db.insert(orderStages).values({ orderId: theirs, stage: "design", seq: 1 }).returning();
+}, 60_000);
+afterAll(async () => h?.close());
+
+describe("dostęp do zleceń", () => {
+  it("filtr listy: „własne” → tylko jego, „wszystkie” i admin → bez filtra", async () => {
+    expect(ordersOwnerFilter(own)).toBe(own.id);
+    expect(ordersOwnerFilter(all)).toBeUndefined();
+    expect(ordersOwnerFilter(admin)).toBeUndefined();
+    const list = await listOrders(h.db, { page: 1, owner: ordersOwnerFilter(own) });
+    expect(list.rows.map((r) => r.o.number)).toEqual(["PR-2026-9001"]);
+    expect((await listOrders(h.db, { page: 1, owner: ordersOwnerFilter(all) })).rows).toHaveLength(3);
+  });
+
+  it("cudze zlecenie i zlecenie bez opiekuna: brak dostępu dla „własnych”", async () => {
+    await expect(assertOrderAccess(h.db, own, mine)).resolves.toBeUndefined();
+    await expect(assertOrderAccess(h.db, own, theirs)).rejects.toBeInstanceOf(ForbiddenError);
+    const [noOwner] = await h.db.select().from(workshopOrders).where(eq(workshopOrders.number, "PR-2026-9003"));
+    await expect(assertOrderAccess(h.db, own, noOwner.id)).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(assertOrderAccess(h.db, all, theirs)).resolves.toBeUndefined();
+    await expect(assertOrderAccess(h.db, admin, theirs)).resolves.toBeUndefined();
+  });
+
+  it("nieistniejące zlecenie → błąd, nie cichy sukces", async () => {
+    await expect(assertOrderAccess(h.db, admin, "00000000-0000-4000-8000-000000000000")).rejects.toThrow(/Nie znaleziono/);
+  });
+
+  it("etap musi należeć do zlecenia (podmiana identyfikatora etapu)", async () => {
+    await expect(assertStageInOrder(h.db, stageOfTheirs, theirs)).resolves.toBeUndefined();
+    await expect(assertStageInOrder(h.db, stageOfTheirs, mine)).rejects.toBeInstanceOf(ForbiddenError);
+  });
+
+  it("opiekun nowego zlecenia: „własne” zawsze na siebie, „wszystkie” wybiera (albo brak)", () => {
+    expect(resolveOwner(own, other.id)).toBe(own.id);
+    expect(resolveOwner(own, null)).toBe(own.id);
+    expect(resolveOwner(all, other.id)).toBe(other.id);
+    expect(resolveOwner(all, null)).toBeNull();
+    expect(resolveOwner(admin, undefined)).toBeUndefined(); // edycja bez pola – nie zmieniaj
+  });
+
+  it("opiekunem może być tylko aktywny pracownik lub admin (nie podwykonawca, nie nieistniejący)", async () => {
+    const [c] = await h.db.insert(users).values({ email: "c@test", role: "contractor" }).returning();
+    const [off] = await h.db.insert(users).values({ email: "off@test", role: "staff", active: false }).returning();
+    await expect(assertValidOwner(h.db, own.id)).resolves.toBeUndefined();
+    await expect(assertValidOwner(h.db, admin.id)).resolves.toBeUndefined();
+    await expect(assertValidOwner(h.db, null)).resolves.toBeUndefined();
+    await expect(assertValidOwner(h.db, c.id)).rejects.toThrow(/opiekun/i);
+    await expect(assertValidOwner(h.db, off.id)).rejects.toThrow(/opiekun/i);
+    await expect(assertValidOwner(h.db, "00000000-0000-4000-8000-000000000000")).rejects.toThrow(/opiekun/i);
+  });
+
+  it("usunięte zlecenie traktowane jak nieistniejące; hasOrderAccess nie połyka innych błędów", async () => {
+    const [d] = await h.db.insert(workshopOrders).values({ number: "PR-2026-9010", ownerId: own.id, deletedAt: new Date() }).returning();
+    await expect(assertOrderAccess(h.db, admin, d.id)).rejects.toThrow(/Nie znaleziono/);
+    expect(await hasOrderAccess(h.db, own, mine)).toBe(true);
+    expect(await hasOrderAccess(h.db, own, theirs)).toBe(false);
+    expect(await hasOrderAccess(h.db, admin, d.id)).toBe(false);
+    await expect(hasOrderAccess(h.db, admin, "to-nie-uuid")).rejects.toThrow(); // błąd bazy, nie „brak dostępu”
+  });
+
+  it("eksport danych klienta dla „własnych” nie zawiera cudzych zleceń", async () => {
+    const [c] = await h.db.insert(clients).values({ name: "Klient Wspólny", normalizedName: "klient wspolny" }).returning();
+    await h.db.insert(workshopOrders).values([
+      { number: "PR-2026-9020", clientId: c.id, ownerId: own.id },
+      { number: "PR-2026-9021", clientId: c.id, ownerId: other.id },
+    ]);
+    const forOwn = await exportClientData(h.db, c.id, ordersOwnerFilter(own));
+    expect(forOwn!.orders.map((o) => o.number)).toEqual(["PR-2026-9020"]);
+    const forAll = await exportClientData(h.db, c.id, ordersOwnerFilter(all));
+    expect(forAll!.orders).toHaveLength(2);
+  });
+
+  it("przypięcie kamienia: tylko wolny kamień; zajęty przez cudze zlecenie → błąd i brak zmian", async () => {
+    const [free] = await h.db.insert(stones).values({ kind: "lab", costPln: "100" }).returning();
+    const [taken] = await h.db.insert(stones).values({ kind: "lab", costPln: "200", orderId: theirs }).returning();
+    await attachStoneToOrder(h.db, own.id, mine, free.id);
+    expect((await h.db.select().from(stones).where(eq(stones.id, free.id)))[0].orderId).toBe(mine);
+    await expect(attachStoneToOrder(h.db, own.id, mine, taken.id)).rejects.toThrow(/przypisany/);
+    expect((await h.db.select().from(stones).where(eq(stones.id, taken.id)))[0].orderId).toBe(theirs);
+  });
+});

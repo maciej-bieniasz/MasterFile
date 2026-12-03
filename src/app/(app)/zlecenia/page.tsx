@@ -4,13 +4,14 @@ import { Badge, ButtonLink, DataTable, FilterBar, FilterSelect, PageHeader, Pagi
 import { formatDate, formatNum, formatPct, formatPln } from "@/lib/format";
 import { ORDER_STATUS, options } from "@/lib/labels";
 import { requirePermission } from "@/server/auth/dal";
-import { can } from "@/server/auth/policy";
+import { can, seesAllOrders } from "@/server/auth/policy";
 import { contractorOptions, dictionaryOptions, pageOf, PAGE_SIZE, str } from "@/server/common";
 import { readTableLayout } from "@/server/table-layout";
 import { InlineSelect } from "./inline-select";
 import type { BadgeColor } from "@/components/ui";
 import { listOrders } from "@/server/orders";
 import { todayIso } from "@/domain/workflow";
+import { ordersOwnerFilter } from "@/server/order-access";
 
 export const metadata = { title: "Zlecenia pracowni" };
 
@@ -55,7 +56,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/zlecenia"
   const page = view === "kanban" ? 1 : pageOf(sp);
   const { db } = await getDb();
   const [{ rows, total }, contractors, priorities, purchaseTypes, goldColors, reviewStatuses, layout] = await Promise.all([
-    listOrders(db, { q, status, contractor, overdue, open: view === "kanban" && !status, page, pageSize: view === "kanban" ? 500 : undefined }),
+    listOrders(db, { q, status, contractor, overdue, open: view === "kanban" && !status, owner: ordersOwnerFilter(user), page, pageSize: view === "kanban" ? 500 : undefined }),
     contractorOptions(db),
     dictionaryOptions(db, "priority"),
     dictionaryOptions(db, "purchase_type"),
@@ -69,8 +70,8 @@ export default async function OrdersPage({ searchParams }: PageProps<"/zlecenia"
   const goldOptions = goldColors.map((g) => ({ ...g, swatch: GOLD_SWATCH[g.value] }));
   type Row = (typeof rows)[number];
   const spec = (r: Row) => (r.o.spec ?? {}) as Record<string, string | null | undefined>;
-  const money = can(user.role, "orders.finance");
-  const editable = can(user.role, "orders.write");
+  const money = can(user, "orders.finance");
+  const editable = can(user, "orders.write");
   const statusOptions = Object.entries(ORDER_STATUS).map(([value, s]) => ({ value, label: s.label, color: s.color }));
   const today = todayIso();
   const late = (d: string | null, s: string) => d && d < today && s !== "done" && s !== "cancelled";
@@ -87,8 +88,8 @@ export default async function OrdersPage({ searchParams }: PageProps<"/zlecenia"
         title="Zlecenia pracowni"
         actions={
           <>
-            {can(user.role, "export") && <ButtonLink href={`/api/eksport/zlecenia${qs({ format: "xlsx" })}`}>Eksport XLSX</ButtonLink>}
-            {can(user.role, "orders.write") && (
+            {can(user, "export") && <ButtonLink href={`/api/eksport/zlecenia${qs({ format: "xlsx" })}`}>Eksport XLSX</ButtonLink>}
+            {can(user, "orders.write") && (
               <ButtonLink href="/zlecenia/nowe" variant="primary">
                 Nowe zlecenie
               </ButtonLink>
@@ -220,6 +221,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/zlecenia"
               }, // H
               { key: "d", label: "Data zamówienia", render: (r) => formatDate(r.o.orderDate) }, // I
               { key: "pj", label: "Projektant", render: (r) => r.designer ?? "–" }, // E
+              { key: "opiekun", label: "Opiekun", render: (r) => r.ownerName ?? "–", defaultHidden: !seesAllOrders(user) },
               { key: "st", label: "Setter", render: (r) => r.setter ?? "–" }, // F
 
               // Dodatkowe – do włączenia w panelu „Kolumny”.

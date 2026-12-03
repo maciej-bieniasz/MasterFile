@@ -24,7 +24,7 @@ export default async function SupplierPage({ params }: PageProps<"/dostawcy/[id]
       <PageHeader title={s.name} back={{ href: "/dostawcy", label: "Dostawcy" }} />
       <div className="grid gap-4 lg:grid-cols-[2fr_3fr]">
         <Card title="Dane">
-          <ActionForm action={saveSupplierAction.bind(null, s.id)} hideSubmit={!can(user.role, "dictionaries.write")}>
+          <ActionForm action={saveSupplierAction.bind(null, s.id)} hideSubmit={!can(user, "dictionaries.write")}>
             <FieldGrid cols={2}>
               <TextField label="Nazwa" name="name" defaultValue={s.name} required />
               <SelectField label="Waluta" name="defaultCurrency" options={CURRENCY_OPTIONS} allowEmpty={false} defaultValue={s.defaultCurrency} />

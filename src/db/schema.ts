@@ -19,6 +19,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import { PERMISSIONS } from "../server/auth/policy";
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -113,17 +114,25 @@ export const productionStages = pgTable("production_stages", {
 
 /* --------------------------- Użytkownicy ----------------------------- */
 
-export const users = pgTable("users", {
-  id: id(),
-  email: text("email").notNull().unique(),
-  name: text("name"),
-  role: roleEnum("role").notNull().default("staff"),
-  contractorId: uuid("contractor_id"),
-  active: boolean("active").notNull().default(true),
-  lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
-  createdAt: createdAt(),
-  updatedAt: updatedAt(),
-});
+export const users = pgTable(
+  "users",
+  {
+    id: id(),
+    email: text("email").notNull().unique(),
+    name: text("name"),
+    role: roleEnum("role").notNull().default("staff"),
+    /** Uprawnienia pracownika (klucze z PERMISSIONS w server/auth/policy.ts); admin i podwykonawca ich nie używają. */
+    permissions: text("permissions").array().notNull().default(sql`'{orders.own}'::text[]`),
+    contractorId: uuid("contractor_id"),
+    active: boolean("active").notNull().default(true),
+    lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check("users_permissions_check", sql`${t.permissions} <@ ${sql.raw(`array[${PERMISSIONS.map((p) => `'${p.key}'`).join(", ")}]::text[]`)}`),
+  ],
+);
 
 /* ----------------------- Dane podstawowe (FR-01..04) ------------------ */
 
@@ -287,6 +296,8 @@ export const workshopOrders = pgTable(
   {
     id: id(),
     number: text("number").notNull().unique(),
+    /** Opiekun zlecenia (pracownik): pracownik z „własnymi zleceniami” widzi tylko te, których jest opiekunem. */
+    ownerId: uuid("owner_id").references(() => users.id, { onDelete: "set null" }),
     /** Numer referencyjny projektu (arkusz pipeline!G „Google Drive #”). */
     referenceNo: text("reference_no"),
     /** Numer zamówienia z arkusza (pipeline!H, np. „01/02/2026” = 1. zamówienie w lutym 2026). */
@@ -332,6 +343,7 @@ export const workshopOrders = pgTable(
   },
   (t) => [
     index("workshop_orders_client").on(t.clientId),
+    index("workshop_orders_owner").on(t.ownerId),
     index("workshop_orders_status").on(t.status),
     check("workshop_orders_alloy_check", sql`${t.alloy} in (585, 750, 950)`),
     check("workshop_orders_vat_rate_check", sql`${t.vatRate} between 0 and 1`),

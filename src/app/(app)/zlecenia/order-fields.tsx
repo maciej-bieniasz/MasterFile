@@ -8,6 +8,8 @@ export interface OrderFormOptions {
   purchaseType: Opt;
   goldColor: Opt;
   reviewStatus: Opt;
+  /** Pracownicy do wyboru opiekuna – tylko dla osób widzących wszystkie zlecenia (pole ukryte, gdy brak). */
+  owners?: Opt;
 }
 
 export const ALLOY_OPTIONS = [
@@ -21,11 +23,14 @@ export function OrderFields({
   opts,
   finance,
   defaultClientId,
+  defaultOwnerId,
 }: {
   o?: typeof workshopOrders.$inferSelect | null;
   opts: OrderFormOptions;
   finance: boolean;
   defaultClientId?: string;
+  /** Opiekun nowego zlecenia (domyślnie zakładający). */
+  defaultOwnerId?: string;
 }) {
   const spec = (o?.spec ?? {}) as Record<string, string | null>;
   return (
@@ -38,6 +43,9 @@ export function OrderFields({
           <DateField label="Data zamówienia" name="orderDate" defaultValue={o?.orderDate} hint="puste = dziś" />
           <DateField label="Termin realizacji" name="deadline" defaultValue={o?.deadline} hint="puste = data zamówienia + 35 dni" />
           <SelectField label="Priorytet" name="priority" options={opts.priority} defaultValue={o?.priority} />
+          {opts.owners && (
+            <SelectField label="Opiekun" name="ownerId" options={opts.owners} defaultValue={o ? o.ownerId : defaultOwnerId} emptyLabel="– brak –" hint="pracownik odpowiedzialny" />
+          )}
           <SelectField label="Typ zakupu" name="purchaseType" options={opts.purchaseType} defaultValue={o?.purchaseType} />
           <SelectField label="Opinia" name="reviewStatus" options={opts.reviewStatus} defaultValue={o?.reviewStatus} />
           <div className="flex items-end pb-2">

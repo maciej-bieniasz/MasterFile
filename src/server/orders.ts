@@ -10,6 +10,7 @@ import {
   productionStages,
   quotes,
   stones,
+  users,
   workshopOrders,
 } from "@/db/schema";
 import { dec } from "@/domain/decimal";
@@ -38,6 +39,8 @@ export interface OrderFilters {
   contractor?: string;
   overdue?: boolean;
   open?: boolean;
+  /** Tylko zlecenia tego opiekuna (pracownik z „własnymi zleceniami”). */
+  owner?: string;
   page: number;
   pageSize?: number;
 }
@@ -58,6 +61,7 @@ export async function listOrders(db: Db, f: OrderFilters) {
       )!,
     );
   }
+  if (f.owner) where.push(eq(workshopOrders.ownerId, f.owner));
   if (f.status) where.push(eq(workshopOrders.status, f.status as OrderStatus));
   if (f.open) where.push(notInArray(workshopOrders.status, ["done", "cancelled"]));
   if (f.overdue) {
@@ -74,9 +78,10 @@ export async function listOrders(db: Db, f: OrderFilters) {
   }
   const cond = and(...where);
   const rows = await db
-    .select({ o: workshopOrders, clientName: clients.name })
+    .select({ o: workshopOrders, clientName: clients.name, ownerName: sql<string | null>`coalesce(${users.name}, ${users.email})` })
     .from(workshopOrders)
     .leftJoin(clients, eq(clients.id, workshopOrders.clientId))
+    .leftJoin(users, eq(users.id, workshopOrders.ownerId))
     .where(cond)
     .orderBy(desc(workshopOrders.orderDate), desc(workshopOrders.number))
     .limit(f.pageSize ?? PAGE_SIZE)
@@ -161,6 +166,8 @@ export async function getOrder(db: Db, id: string) {
 
 export type OrderInput = {
   clientId: string | null;
+  /** Opiekun (pracownik); ustawiany w akcji wg uprawnień – patrz server/order-access.ts. */
+  ownerId?: string | null;
   orderDate: string | null;
   deadline: string | null;
   priority: string | null;
@@ -396,4 +403,19 @@ export async function softDeleteOrder(db: Db, userId: string, id: string) {
   await db.update(workshopOrders).set({ deletedAt: new Date() }).where(eq(workshopOrders.id, id));
   await db.update(stones).set({ orderId: null }).where(eq(stones.orderId, id));
   await audit(db, { userId, entityType: "order", entityId: id, action: "delete" });
+}
+
+/** Przypięcie kamienia z magazynu do zlecenia: tylko kamień wolny (nieprzypisany, nieusunięty), w jednej transakcji. */
+export async function attachStoneToOrder(db: Db, userId: string, orderId: string, stoneId: string) {
+  await db.transaction(async (txRaw) => {
+    const tx = txRaw as unknown as Db;
+    const done = await tx
+      .update(stones)
+      .set({ orderId, purpose: "order", updatedAt: new Date() })
+      .where(and(eq(stones.id, stoneId), isNull(stones.orderId), isNull(stones.deletedAt)))
+      .returning({ id: stones.id });
+    if (!done.length) throw new Error("Kamień jest już przypisany do innego zlecenia albo nie istnieje.");
+    await recalcOrder(tx, orderId);
+    await audit(tx, { userId, entityType: "order", entityId: orderId, action: "stone_attach", diff: { stoneId } });
+  });
 }

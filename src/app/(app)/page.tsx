@@ -11,6 +11,7 @@ import { can } from "@/server/auth/policy";
 import { pnl } from "@/server/finance";
 import { latestRate, RATE_KINDS, type MarketRateKind } from "@/server/market/service";
 import { listOrders } from "@/server/orders";
+import { ordersOwnerFilter } from "@/server/order-access";
 
 export default async function Dashboard({ searchParams }: PageProps<"/">) {
   const user = await requireUser();
@@ -18,21 +19,28 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
   const { db } = await getDb();
   const today = todayIso();
   const open = notInArray(workshopOrders.status, ["done", "cancelled"]);
+  // Pracownik z „własnymi zleceniami” widzi liczniki i spóźnienia tylko swoich zleceń.
+  const owner = ordersOwnerFilter(user);
+  const mine = owner ? eq(workshopOrders.ownerId, owner) : undefined;
   const kinds = Object.keys(RATE_KINDS) as MarketRateKind[];
 
   const [[{ openOrders }], [{ overdue }], [{ toShip }], [{ inTransit }], [{ unpaid }], [{ tickets }], [{ newLeads }], blocked, rates, late] = await Promise.all([
-    db.select({ openOrders: count() }).from(workshopOrders).where(and(isNull(workshopOrders.deletedAt), open)),
-    db.select({ overdue: count() }).from(workshopOrders).where(and(isNull(workshopOrders.deletedAt), open, lt(workshopOrders.deadline, today))),
-    db.select({ toShip: count() }).from(workshopOrders).where(and(isNull(workshopOrders.deletedAt), eq(workshopOrders.status, "to_ship"))),
+    db.select({ openOrders: count() }).from(workshopOrders).where(and(isNull(workshopOrders.deletedAt), open, mine)),
+    db.select({ overdue: count() }).from(workshopOrders).where(and(isNull(workshopOrders.deletedAt), open, lt(workshopOrders.deadline, today), mine)),
+    db.select({ toShip: count() }).from(workshopOrders).where(and(isNull(workshopOrders.deletedAt), eq(workshopOrders.status, "to_ship"), mine)),
     db.select({ inTransit: count() }).from(stones).where(and(isNull(stones.deletedAt), eq(stones.location, "in_transit"))),
     db.select({ unpaid: sql<string>`coalesce(sum(${stonePurchases.costPln}),0)` }).from(stonePurchases).where(and(isNull(stonePurchases.deletedAt), inArray(stonePurchases.paymentStatus, ["to_pay", "settling"]))),
     db.select({ tickets: count() }).from(serviceTickets).where(and(isNull(serviceTickets.deletedAt), inArray(serviceTickets.status, ["todo", "in_progress"]))),
     db.select({ newLeads: count() }).from(leads).where(and(isNull(leads.deletedAt), eq(leads.status, "new"))),
-    db.select({ n: count() }).from(orderStages).where(eq(orderStages.status, "blocked")),
+    db
+      .select({ n: count() })
+      .from(orderStages)
+      .innerJoin(workshopOrders, eq(workshopOrders.id, orderStages.orderId))
+      .where(and(eq(orderStages.status, "blocked"), isNull(workshopOrders.deletedAt), mine)),
     Promise.all(kinds.map((k) => latestRate(db, k))),
-    listOrders(db, { overdue: true, page: 1, pageSize: 500 }),
+    listOrders(db, { overdue: true, owner, page: 1, pageSize: 500 }),
   ]);
-  const finance = can(user.role, "finance.read");
+  const finance = can(user, "finance.read");
   const month = Number(today.slice(5, 7));
   const pl = finance ? (await pnl(db, Number(today.slice(0, 4))))[month - 1] : null;
 

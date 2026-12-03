@@ -30,8 +30,8 @@ export default async function StonesPage({ searchParams }: PageProps<"/kamienie"
         description={`Wartość (koszt) w wybranym zakresie: ${formatPln(value)}`}
         actions={
           <>
-            {can(user.role, "export") && <ButtonLink href="/api/eksport/kamienie?format=xlsx">Eksport XLSX</ButtonLink>}
-            {can(user.role, "stones.write") && <ButtonLink href="/kamienie/nowy">Kamień spoza zakupu</ButtonLink>}
+            {can(user, "export") && <ButtonLink href="/api/eksport/kamienie?format=xlsx">Eksport XLSX</ButtonLink>}
+            {can(user, "stones.write") && <ButtonLink href="/kamienie/nowy">Kamień spoza zakupu</ButtonLink>}
           </>
         }
       />

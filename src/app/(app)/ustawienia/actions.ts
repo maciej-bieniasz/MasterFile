@@ -143,6 +143,8 @@ const userSchema = z.object({
   role: z.enum(["admin", "staff", "contractor"]),
   contractorId: optUuid,
   active: checkbox,
+  /** Checkboxy uprawnień; formularz zawsze wysyła pustą wartość, więc brak zaznaczeń = pusta lista. */
+  permissions: z.array(z.string()).optional(),
 });
 
 export async function saveUserAction(id: string | null, _: ActionResult, fd: FormData): Promise<ActionResult> {
@@ -157,7 +159,7 @@ export async function saveUserAction(id: string | null, _: ActionResult, fd: For
       return { ok: "Zapisano." };
     }
     if (!p.data.email) return { error: "Podaj e-mail." };
-    const u = await createUser(db, actor.id, { email: p.data.email, name: p.data.name, role: p.data.role, contractorId: p.data.contractorId });
+    const u = await createUser(db, actor.id, { email: p.data.email, name: p.data.name, role: p.data.role, contractorId: p.data.contractorId, permissions: p.data.permissions });
     revalidatePath("/ustawienia/uzytkownicy");
     return { ok: `Utworzono konto ${u.email}. Użytkownik loguje się linkiem e-mail${u.role !== "contractor" ? " albo kontem Google" : ""}.` };
   });

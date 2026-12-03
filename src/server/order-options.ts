@@ -3,14 +3,16 @@ import type { Db } from "@/db/client";
 import type { OrderFormOptions } from "@/app/(app)/zlecenia/order-fields";
 import { clientOptions } from "./clients";
 import { dictionaryOptions } from "./common";
+import { ownerOptions } from "./order-access";
 
-export async function orderFormOptions(db: Db): Promise<OrderFormOptions> {
-  const [clients, priority, purchaseType, goldColor, reviewStatus] = await Promise.all([
+export async function orderFormOptions(db: Db, opts: { owners?: boolean; currentOwnerId?: string | null } = {}): Promise<OrderFormOptions> {
+  const [clients, priority, purchaseType, goldColor, reviewStatus, owners] = await Promise.all([
     clientOptions(db),
     dictionaryOptions(db, "priority"),
     dictionaryOptions(db, "purchase_type"),
     dictionaryOptions(db, "gold_color"),
     dictionaryOptions(db, "review_status"),
+    opts.owners ? ownerOptions(db, opts.currentOwnerId) : undefined,
   ]);
-  return { clients, priority, purchaseType, goldColor, reviewStatus };
+  return { clients, priority, purchaseType, goldColor, reviewStatus, owners };
 }

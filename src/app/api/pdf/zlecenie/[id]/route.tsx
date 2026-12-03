@@ -7,6 +7,7 @@ import { can } from "@/server/auth/policy";
 import { dictionaryLabels } from "@/server/common";
 import { getOrder, weightsOf } from "@/server/orders";
 import { KV, pdfResponse, renderPdf, s, Shell } from "@/server/pdf/documents";
+import { hasOrderAccess } from "@/server/order-access";
 
 const ALLOY: Record<number, string> = { 585: "Złoto 585 (14K)", 750: "Złoto 750 (18K)", 950: "Platyna 950" };
 
@@ -14,8 +15,9 @@ const ALLOY: Record<number, string> = { 585: "Złoto 585 (14K)", 750: "Złoto 75
 export async function GET(_req: Request, ctx: RouteContext<"/api/pdf/zlecenie/[id]">) {
   const { id } = await ctx.params;
   const user = await currentUser();
-  if (!user || !can(user.role, "orders.read")) return new Response("Brak dostępu", { status: 403 });
+  if (!user || !can(user, "orders.read")) return new Response("Brak dostępu", { status: 403 });
   const { db } = await getDb();
+  if (!(await hasOrderAccess(db, user, id))) return new Response("Nie znaleziono", { status: 404 });
   const data = await getOrder(db, id);
   if (!data) return new Response("Nie znaleziono", { status: 404 });
   const { o } = data;

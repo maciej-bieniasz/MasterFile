@@ -8,6 +8,7 @@ import { todayIso } from "@/domain/workflow";
 import { audit } from "./audit";
 import { destroyAllSessions } from "./auth/session";
 import { normalizeEmail } from "./auth/users";
+import { DEFAULT_STAFF_PERMISSIONS, parsePermissions } from "./auth/policy";
 
 /* ----------------------------- Reguły marży ----------------------------- */
 
@@ -125,15 +126,21 @@ export async function listUsers(db: Db) {
   return db.select().from(users).orderBy(asc(users.role), asc(users.email));
 }
 
+/** Uprawnienia zapisywane w koncie: tylko dla pracownika i tylko znane klucze (admin ma wszystko, podwykonawca – portal). */
+function permissionsFor(role: "admin" | "staff" | "contractor", requested: readonly string[]): string[] {
+  return role === "staff" ? parsePermissions(requested) : [];
+}
+
 export async function createUser(
   db: Db,
   actorId: string,
-  input: { email: string; name: string | null; role: "admin" | "staff" | "contractor"; contractorId: string | null },
+  input: { email: string; name: string | null; role: "admin" | "staff" | "contractor"; contractorId: string | null; permissions?: readonly string[] },
 ) {
   if (input.role === "contractor" && !input.contractorId) throw new Error("Konto podwykonawcy musi być powiązane z podwykonawcą.");
+  const permissions = permissionsFor(input.role, input.permissions ?? DEFAULT_STAFF_PERMISSIONS);
   const [u] = await db
     .insert(users)
-    .values({ ...input, email: normalizeEmail(input.email), contractorId: input.role === "contractor" ? input.contractorId : null })
+    .values({ ...input, permissions, email: normalizeEmail(input.email), contractorId: input.role === "contractor" ? input.contractorId : null })
     .returning();
   await audit(db, { userId: actorId, entityType: "user", entityId: u.id, action: "create", after: { email: u.email, role: u.role } });
   return u;
@@ -143,7 +150,7 @@ export async function updateUser(
   db: Db,
   actorId: string,
   id: string,
-  input: { name: string | null; role: "admin" | "staff" | "contractor"; contractorId: string | null; active: boolean },
+  input: { name: string | null; role: "admin" | "staff" | "contractor"; contractorId: string | null; active: boolean; permissions?: readonly string[] },
 ) {
   const [before] = await db.select().from(users).where(eq(users.id, id));
   if (!before) throw new Error("Nie znaleziono użytkownika.");
@@ -151,7 +158,12 @@ export async function updateUser(
   if (input.role === "contractor" && !input.contractorId) throw new Error("Konto podwykonawcy musi być powiązane z podwykonawcą.");
   const [after] = await db
     .update(users)
-    .set({ ...input, contractorId: input.role === "contractor" ? input.contractorId : null, updatedAt: new Date() })
+    .set({
+      ...input,
+      permissions: permissionsFor(input.role, input.permissions ?? before.permissions),
+      contractorId: input.role === "contractor" ? input.contractorId : null,
+      updatedAt: new Date(),
+    })
     .where(eq(users.id, id))
     .returning();
   // Zmiana roli lub blokada: natychmiastowe wylogowanie ze wszystkich urządzeń.

@@ -28,8 +28,8 @@ export default async function ProductPage({ params }: PageProps<"/produkty/[id]"
   const data = await getProduct(db, id);
   if (!data) notFound();
   const { p } = data;
-  const write = can(user.role, "products.write");
-  const money = can(user.role, "orders.finance");
+  const write = can(user, "products.write");
+  const money = can(user, "orders.finance");
   const [opts, clients] = await Promise.all([productFormOptions(db), clientOptions(db)]);
   const [saved, now] = await Promise.all([productCalc(db, p).catch(() => null), productCalc(db, p, { current: true }).catch(() => null)]);
 
@@ -125,7 +125,7 @@ export default async function ProductPage({ params }: PageProps<"/produkty/[id]"
             </Card>
           )}
           <AttachmentsCard entityType="product" entityId={p.id} files={data.files} canWrite={write} title="Zdjęcia" />
-          {can(user.role, "audit.read") && <AuditTrail entityType="product" entityId={p.id} />}
+          {can(user, "audit.read") && <AuditTrail entityType="product" entityId={p.id} />}
         </div>
       </div>
     </>

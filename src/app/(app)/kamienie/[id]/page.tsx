@@ -24,7 +24,7 @@ export default async function StonePage({ params }: PageProps<"/kamienie/[id]">)
   const data = await getStone(db, id);
   if (!data) notFound();
   const { s } = data;
-  const write = can(user.role, "stones.write");
+  const write = can(user, "stones.write");
   const [clients, settlement] = await Promise.all([clientOptions(db), dictionaryOptions(db, "settlement_code")]);
   const title = s.description ?? ([s.shape, s.carat && `${s.carat} ct`].filter(Boolean).join(" ") || "Kamień");
 
@@ -107,7 +107,7 @@ export default async function StonePage({ params }: PageProps<"/kamienie/[id]">)
         </div>
         <div className="space-y-4">
           <AttachmentsCard entityType="stone" entityId={s.id} files={data.files} canWrite={write} title="Certyfikat i zdjęcia" />
-          {can(user.role, "audit.read") && <AuditTrail entityType="stone" entityId={s.id} />}
+          {can(user, "audit.read") && <AuditTrail entityType="stone" entityId={s.id} />}
           {write && (
             <Card title="Usuwanie">
               <ActionForm action={deleteStoneAction.bind(null, s.id)} submitLabel="Usuń kamień" confirm="Usunąć kamień z magazynu?">

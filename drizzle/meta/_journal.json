@@ -43,6 +43,13 @@
       "when": 1796298395807,
       "tag": "0005_check_constraints",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796299497091,
+      "tag": "0006_user_permissions",
+      "breakpoints": true
     }
   ]
 }

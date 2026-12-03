@@ -109,12 +109,12 @@ export async function anonymizeClient(db: Db, userId: string, id: string) {
 }
 
 /** Wszystko, co dotyczy klienta (FR-02). */
-export async function clientActivity(db: Db, id: string) {
+export async function clientActivity(db: Db, id: string, ordersOwner?: string) {
   const [orders, sales, apps, tickets, buybacks] = await Promise.all([
     db
       .select()
       .from(workshopOrders)
-      .where(and(eq(workshopOrders.clientId, id), isNull(workshopOrders.deletedAt)))
+      .where(and(eq(workshopOrders.clientId, id), isNull(workshopOrders.deletedAt), ordersOwner ? eq(workshopOrders.ownerId, ordersOwner) : undefined))
       .orderBy(desc(workshopOrders.orderDate)),
     db
       .select({ sale: stoneSales, stone: stones })
@@ -140,8 +140,8 @@ export async function clientOptions(db: Db) {
 }
 
 /** Eksport danych klienta (prawo dostępu RODO). */
-export async function exportClientData(db: Db, id: string) {
+export async function exportClientData(db: Db, id: string, ordersOwner?: string) {
   const client = await getClient(db, id);
   if (!client) return null;
-  return { client, ...(await clientActivity(db, id)) };
+  return { client, ...(await clientActivity(db, id, ordersOwner)) };
 }

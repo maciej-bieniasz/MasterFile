@@ -5,6 +5,7 @@ import { getAttachment } from "@/server/attachments";
 import { currentUser } from "@/server/auth/dal";
 import { can, type Action } from "@/server/auth/policy";
 import { storage } from "@/server/storage";
+import { hasOrderAccess } from "@/server/order-access";
 
 const READ: Record<string, Action> = {
   order: "orders.read",
@@ -24,7 +25,9 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/pliki/[id]">) {
   const file = await getAttachment(db, id);
   if (!file) return new Response("Nie znaleziono", { status: 404 });
 
-  let allowed = can(user.role, READ[file.entityType] ?? "users.manage");
+  let allowed = can(user, READ[file.entityType] ?? "users.manage");
+  // Pracownik z „własnymi zleceniami”: pliki tylko z jego zleceń.
+  if (allowed && file.entityType === "order") allowed = await hasOrderAccess(db, user, file.entityId);
   if (!allowed && user.role === "contractor" && user.contractorId && file.entityType === "order") {
     // Podwykonawca: tylko pliki oznaczone dla podwykonawców, w zleceniach z jego etapem.
     const [st] = await db

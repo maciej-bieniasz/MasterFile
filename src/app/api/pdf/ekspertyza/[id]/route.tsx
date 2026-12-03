@@ -11,7 +11,7 @@ import { getAppraisal, type AppraisalInputs, type AppraisalResultJson } from "@/
 export async function GET(_req: Request, ctx: RouteContext<"/api/pdf/ekspertyza/[id]">) {
   const { id } = await ctx.params;
   const user = await currentUser();
-  if (!user || !can(user.role, "appraisals.read")) return new Response("Brak dostępu", { status: 403 });
+  if (!user || !can(user, "appraisals.read")) return new Response("Brak dostępu", { status: 403 });
   const { db } = await getDb();
   const data = await getAppraisal(db, id);
   if (!data) return new Response("Nie znaleziono", { status: 404 });

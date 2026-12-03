@@ -19,7 +19,7 @@ export default async function AppraisalsPage({ searchParams }: PageProps<"/ekspe
     <>
       <PageHeader
         title="Ekspertyzy"
-        actions={can(user.role, "appraisals.write") && <ButtonLink href="/ekspertyzy/nowa" variant="primary">Nowa ekspertyza</ButtonLink>}
+        actions={can(user, "appraisals.write") && <ButtonLink href="/ekspertyzy/nowa" variant="primary">Nowa ekspertyza</ButtonLink>}
       />
       <FilterBar>
         <SearchInput defaultValue={q} placeholder="Numer, opis, klient" />
