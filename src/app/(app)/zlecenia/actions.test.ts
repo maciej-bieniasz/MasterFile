@@ -208,3 +208,47 @@ describe("edycja zlecenia nie czyści pól, których formularz nie pokazuje", ()
     expect(after.driveUrl).toBeNull();
   });
 });
+
+describe("klient zlecenia a dostęp do danych klientów", () => {
+  it("pracownik bez „Klienci i leady” nie zmieni klienta zlecenia ręcznie dopisanym polem", async () => {
+    const { clients } = await import("@/db/schema");
+    const [c1, c2] = await db
+      .insert(clients)
+      .values([
+        { name: "Klient A", normalizedName: "klient a" },
+        { name: "Klient B", normalizedName: "klient b" },
+      ])
+      .returning();
+    const [o] = await db.insert(workshopOrders).values({ number: "PR-2026-8200", ownerId: own.id, clientId: c1.id }).returning();
+    session.user = own; // orders.own + orders.finance, bez clients
+    expect((await a.saveOrderAction(o.id, {}, form({ clientId: c2.id, designDescription: "x" }))).ok).toBeTruthy();
+    const [after] = await db.select().from(workshopOrders).where(eq(workshopOrders.id, o.id));
+    expect(after.clientId).toBe(c1.id);
+    expect(after.designDescription).toBe("x");
+  });
+
+  it("nowe zlecenie od pracownika bez dostępu do klientów: bez klienta, nawet z dopisanym polem", async () => {
+    const { clients } = await import("@/db/schema");
+    const [c] = await db.insert(clients).values({ name: "Klient C", normalizedName: "klient c" }).returning();
+    session.user = own;
+    const r = await a.saveOrderAction(null, {}, form({ clientId: c.id })).catch((e: { digest?: string }) => e);
+    const id = /\/zlecenia\/([0-9a-f-]{36})/.exec((r as { digest?: string }).digest ?? "")![1];
+    const [o] = await db.select().from(workshopOrders).where(eq(workshopOrders.id, id));
+    expect(o.clientId).toBeNull();
+  });
+
+  it("z dostępem do klientów zmiana klienta działa (regresja)", async () => {
+    const { clients } = await import("@/db/schema");
+    const [c1, c2] = await db
+      .insert(clients)
+      .values([
+        { name: "Klient D", normalizedName: "klient d" },
+        { name: "Klient E", normalizedName: "klient e" },
+      ])
+      .returning();
+    const [o] = await db.insert(workshopOrders).values({ number: "PR-2026-8300", clientId: c1.id }).returning();
+    session.user = admin;
+    expect((await a.saveOrderAction(o.id, {}, form({ clientId: c2.id }))).ok).toBeTruthy();
+    expect((await db.select().from(workshopOrders).where(eq(workshopOrders.id, o.id)))[0].clientId).toBe(c2.id);
+  });
+});

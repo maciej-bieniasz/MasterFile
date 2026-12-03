@@ -3,7 +3,8 @@ import type { workshopOrders } from "@/db/schema";
 
 type Opt = { value: string; label: string }[];
 export interface OrderFormOptions {
-  clients: Opt;
+  /** Brak = pole „Klient” ukryte (bez dostępu do danych klientów); zapis nie zmienia klienta zlecenia. */
+  clients?: Opt;
   priority: Opt;
   purchaseType: Opt;
   goldColor: Opt;
@@ -37,7 +38,9 @@ export function OrderFields({
     <div className="space-y-4">
       <Fieldset legend="Zamówienie">
         <FieldGrid cols={4}>
-          <SelectField label="Klient" name="clientId" options={opts.clients} defaultValue={o?.clientId ?? defaultClientId} emptyLabel="– wybierz –" className="sm:col-span-2" />
+          {opts.clients && (
+            <SelectField label="Klient" name="clientId" options={opts.clients} defaultValue={o?.clientId ?? defaultClientId} emptyLabel="– wybierz –" className="sm:col-span-2" />
+          )}
           <TextField label="Numer zamówienia" name="orderNo" defaultValue={o?.orderNo} hint="np. 01/02/2026" />
           <TextField label="Numer referencyjny" name="referenceNo" defaultValue={o?.referenceNo} hint="np. 020 (Dysk Google #)" />
           <DateField label="Data zamówienia" name="orderDate" defaultValue={o?.orderDate} hint="puste = dziś" />

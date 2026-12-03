@@ -38,4 +38,9 @@ describe("POST /api/jobs/nbp – wywołanie z harmonogramu (Cloud Scheduler)", (
     const r = await POST(req("Bearer s3kret-dlugi-1234567890"));
     expect(r.status).toBe(500);
   });
+
+  it("sekret ze zmiennej z końcowym znakiem nowej linii (Secret Manager) działa", async () => {
+    vi.stubEnv("JOBS_SECRET", "s3kret-dlugi-1234567890\n");
+    expect((await POST(req("Bearer s3kret-dlugi-1234567890"))).status).toBe(200);
+  });
 });

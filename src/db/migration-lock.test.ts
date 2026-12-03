@@ -7,7 +7,7 @@ function fakeClient(log: string[], failOn?: string) {
       log.push(sql.includes("unlock") ? "unlock" : sql.includes("lock") ? "lock" : sql);
       if (failOn && sql.includes(failOn)) throw new Error(failOn);
     },
-    release: () => void log.push("release"),
+    release: (err?: Error) => void log.push(err ? "release(destroy)" : "release"),
   };
 }
 
@@ -25,13 +25,13 @@ describe("blokada migracji", () => {
         throw new Error("zła migracja");
       }),
     ).rejects.toThrow("zła migracja");
-    expect(log).toEqual(["lock", "unlock", "release"]);
+    expect(log).toEqual(["lock", "unlock", "release(destroy)"]);
   });
 
   it("nieudana blokada: migracja się nie wykonuje, połączenie oddane", async () => {
     const log: string[] = [];
     await expect(withMigrationLock(async () => fakeClient(log, "pg_advisory_lock"), async () => void log.push("migrate"))).rejects.toThrow();
-    expect(log).toEqual(["lock", "release"]);
+    expect(log).toEqual(["lock", "release(destroy)"]);
   });
 
   it("dwie równoległe migracje nie nachodzą na siebie (blokada jak w Postgresie)", async () => {

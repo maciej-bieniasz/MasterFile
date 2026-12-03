@@ -20,7 +20,8 @@ export async function findUserByEmail(db: Db, email: string) {
 export async function ensureBootstrapUsers(db: Db) {
   const adminEmail = process.env.BOOTSTRAP_ADMIN_EMAIL;
   if (adminEmail && !(await findUserByEmail(db, adminEmail))) {
-    await db.insert(users).values({ email: normalizeEmail(adminEmail), name: "Administrator", role: "admin" });
+    // onConflictDoNothing: inna instancja mogła właśnie utworzyć to samo konto.
+    await db.insert(users).values({ email: normalizeEmail(adminEmail), name: "Administrator", role: "admin" }).onConflictDoNothing();
   }
   if (!devLoginEnabled()) return;
 
@@ -29,7 +30,7 @@ export async function ensureBootstrapUsers(db: Db) {
     { email: "pracownik@lokalnie.test", name: "Pracownik (lokalny)", role: "staff" as const },
   ];
   for (const u of devUsers) {
-    if (!(await findUserByEmail(db, u.email))) await db.insert(users).values(u);
+    if (!(await findUserByEmail(db, u.email))) await db.insert(users).values(u).onConflictDoNothing();
   }
   if (!(await findUserByEmail(db, "podwykonawca@lokalnie.test"))) {
     const [c] = await db

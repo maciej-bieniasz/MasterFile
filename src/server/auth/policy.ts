@@ -97,6 +97,11 @@ export function can(user: Subject | null | undefined, action: Action): boolean {
   return !!grants && grants.some((g) => user.permissions?.includes(g));
 }
 
+/** Dane klienta (nazwa, kontakt) przy zleceniach: tylko z dostępem do modułu „Klienci i leady”. */
+export function seesClients(user: Subject | null | undefined): boolean {
+  return can(user, "clients.read");
+}
+
 /** Czy widzi wszystkie zlecenia (a nie tylko te, których jest opiekunem) i może przypisywać opiekunów. */
 export function seesAllOrders(user: Subject | null | undefined): boolean {
   if (!user) return false;

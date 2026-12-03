@@ -9,7 +9,8 @@ function sameSecret(given: string, expected: string): boolean {
 
 /** Pobranie kursów NBP i ceny złota – wywoływane przez harmonogram (nagłówek Authorization: Bearer JOBS_SECRET). */
 export async function POST(req: Request) {
-  const secret = process.env.JOBS_SECRET;
+  // trim: sekret z Secret Managera / pliku często kończy się znakiem nowej linii.
+  const secret = process.env.JOBS_SECRET?.trim();
   if (!secret) return new Response("Nie znaleziono", { status: 404 });
   const auth = req.headers.get("authorization") ?? "";
   if (!auth.startsWith("Bearer ") || !sameSecret(auth.slice("Bearer ".length), secret)) {

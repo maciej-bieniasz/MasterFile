@@ -19,12 +19,17 @@ Zasady (dla wszystkich sesji):
 - [ ] Wyświetlanie i eksport przez Number (format.ts, export.ts toNum, porównania zera na stronach) – niskie ryzyko, do decimal przy okazji
 - [ ] Projekty: osobna zakładka „Projekty” (nr ref., nazwa, opis, link do Dysku, projektant); zlecenie wybiera projekt z listy; karta projektu pokazuje wszystkie zlecenia i klientów — WSTRZYMANE: projekt to NIE nr z kolumny G; czeka na opis, czym jest projekt i skąd go brać. Klient zawsze najpierw w zakładce Klienci (bez dodawania z formularza zlecenia)
 - [ ] ZADANIA.md poza repozytorium: dopisać do .gitignore; plik jest dziś śledzony przez git, więc trzeba też `git rm --cached ZADANIA.md` (lokalny plik zostaje, terminale w tym samym folderze dalej go współdzielą)
-- [ ] Pracownik – widok podstawowy: domyślnie tylko zakładka „Zlecenia pracowni”, reszty zakładek i informacji nie widzi; administrator zmienia dostęp każdego pracownika do każdej zakładki; w „Zleceniach pracowni” pracownik nie widzi żadnych danych klienta (zlecenie dalej powiązane z klientem). Część jest już zrobiona (uprawnienia per pracownik, checkboxy) – sprawdzić, czego brakuje; ustalić, co jest daną wrażliwą (np. nr zlecenia, nazwa projektu?)
-- [ ] Testy do każdej nowej funkcji + merge do main tylko po zielonych testach: CI (ci.yml) już działa na PR – brakuje ochrony gałęzi main na GitHubie (wymagany zielony check CI, merge tylko przez PR). Na darmowym koncie ochrona gałęzi działa tylko w repo publicznym; repo prywatne wymaga GitHub Pro
-- [ ] Wizualne odróżnienie administratora od pracownika: menu boczne (src/app/(app)/app-shell.tsx) w lekko innym kolorze dla admina i dla pracownika, spójnym z obecnym designem; do wyboru, która rola dostaje nowy odcień
-- [ ] GitHub CLI (`gh`), żeby Claude sam otwierał PR i sprawdzał CI bez przeglądarki: `brew install gh`, logowanie robi użytkownik (`! gh auth login`, konto maciej-bieniasz); opcjonalnie zezwolenie na `gh` w .claude/settings.local.json
+
+- [ ] Dane klienta poza zleceniami – do decyzji: kalkulatory (pierścionek, obrączki, skup, historia), karta kamienia, raport marż, serwis, ekspertyzy i skup pokazują listę/nazwy klientów osobom bez „Klienci i leady” (kalkulator pierścionka wysyła pełną listę klientów do przeglądarki). Czy zasada „dane klienta tylko z Klienci i leady” ma obowiązywać wszędzie?
+- [ ] zlecenia/nowe: parametr `?klient=` walidować Zod (dziś rzutowanie typu; zapis i tak przechodzi przez optUuid)
+- [ ] GitHub CLI: zalogować się (`! gh auth login`, konto maciej-bieniasz) – program zainstalowany w ~/.local/bin
 
 ## Zrobione
+
+- [x] 2026-12-03 GitHub CLI 2.106.0 w ~/.local/bin (oficjalne wydanie, suma kontrolna sprawdzona); logowanie po stronie użytkownika
+- [x] 2026-12-03 Pracownik bez „Klienci i leady” nie widzi nazwy ani kontaktu klienta w zleceniach (lista, kanban, pulpit, karta, formularz, eksport, wyszukiwanie; serwer ignoruje clientId); domyślnie ukryte w listOrders/getOrder
+- [x] 2026-12-03 Merge tylko przez PR po zielonym CI (reguła w CLAUDE.md, CI także na push do feature/nowa-aplikacja) – bez ochrony gałęzi, repo prywatne
+- [x] 2026-12-03 Menu administratora w odcieniu „sand” (#f3ece3), etykiety z kontrastem AA
 
 - [x] 2026-12-03 Uprawnienia – dokończenie: opiekun istniejących zleceń z historii (migracja 0007; zlecenia z importu zostają bez opiekuna); lista klientów i karta kamienia tylko z widocznych zleceń; testy izolacji wszystkich akcji zleceń; formularze: brakujące pole (niezaznaczony checkbox, pole ukryte dla roli) nie wywraca walidacji, a edycja zlecenia nie czyści pól, których formularz nie pokazuje
 

@@ -4,7 +4,7 @@ import { Badge, ButtonLink, DataTable, FilterBar, FilterSelect, PageHeader, Pagi
 import { formatDate, formatNum, formatPct, formatPln } from "@/lib/format";
 import { ORDER_STATUS, options } from "@/lib/labels";
 import { requirePermission } from "@/server/auth/dal";
-import { can, seesAllOrders } from "@/server/auth/policy";
+import { can, seesAllOrders, seesClients } from "@/server/auth/policy";
 import { contractorOptions, dictionaryOptions, pageOf, PAGE_SIZE, str } from "@/server/common";
 import { readTableLayout } from "@/server/table-layout";
 import { InlineSelect } from "./inline-select";
@@ -56,7 +56,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/zlecenia"
   const page = view === "kanban" ? 1 : pageOf(sp);
   const { db } = await getDb();
   const [{ rows, total }, contractors, priorities, purchaseTypes, goldColors, reviewStatuses, layout] = await Promise.all([
-    listOrders(db, { q, status, contractor, overdue, open: view === "kanban" && !status, owner: ordersOwnerFilter(user), page, pageSize: view === "kanban" ? 500 : undefined }),
+    listOrders(db, { q, status, contractor, overdue, open: view === "kanban" && !status, owner: ordersOwnerFilter(user), showClient: seesClients(user), page, pageSize: view === "kanban" ? 500 : undefined }),
     contractorOptions(db),
     dictionaryOptions(db, "priority"),
     dictionaryOptions(db, "purchase_type"),
@@ -106,7 +106,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/zlecenia"
       />
       <FilterBar>
         {view === "kanban" && <input type="hidden" name="widok" value="kanban" />}
-        <SearchInput defaultValue={q} placeholder="Numer, nr ref., klient, projekt, certyfikat" />
+        <SearchInput defaultValue={q} placeholder={seesClients(user) ? "Numer, nr ref., klient, projekt, certyfikat" : "Numer, nr ref., projekt, certyfikat"} />
         <FilterSelect name="status" label="Status" defaultValue={status} options={options(ORDER_STATUS)} />
         <FilterSelect name="podwykonawca" label="Podwykonawca" defaultValue={contractor} options={contractors} />
         <label className="flex items-center gap-1.5 pb-2 text-sm">
@@ -124,7 +124,8 @@ export default async function OrdersPage({ searchParams }: PageProps<"/zlecenia"
             initialLayout={layout}
             columns={[
               // Widok podstawowy (kolejność jak ustalona dla pracowni; litery = kolumny arkusza pipeline).
-              { key: "c", label: "Klient", render: (r) => r.clientName ?? "bez klienta" }, // A
+              // Dane klienta tylko z uprawnieniem „Klienci i leady”.
+              ...(seesClients(user) ? [{ key: "c", label: "Klient", render: (r: (typeof rows)[number]) => r.clientName ?? "bez klienta" }] : []), // A
               { key: "ref", label: "Nr ref.", title: "Numer referencyjny", render: (r) => r.o.referenceNo ?? "–" }, // G
               { key: "p", label: "Projekt", render: (r) => <Clamp>{r.o.designDescription}</Clamp> }, // D
               {
@@ -272,7 +273,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/zlecenia"
                           {formatDate(r.o.deadline)}
                         </span>
                       </div>
-                      <div className="text-stone-700">{r.clientName ?? "bez klienta"}</div>
+                      {seesClients(user) && <div className="text-stone-700">{r.clientName ?? "bez klienta"}</div>}
                       {r.o.designDescription && <div className="line-clamp-2 text-xs text-stone-500">{r.o.designDescription}</div>}
                       {r.stage && (
                         <div className="mt-1 text-xs">

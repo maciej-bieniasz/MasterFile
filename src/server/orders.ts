@@ -41,6 +41,8 @@ export interface OrderFilters {
   open?: boolean;
   /** Tylko zlecenia tego opiekuna (pracownik z „własnymi zleceniami”). */
   owner?: string;
+  /** Nazwa klienta w wynikach i szukanie po niej – tylko jawnie (seesClients). Domyślnie ukryte. */
+  showClient?: boolean;
   page: number;
   pageSize?: number;
 }
@@ -55,7 +57,7 @@ export async function listOrders(db: Db, f: OrderFilters) {
         ilike(workshopOrders.referenceNo, p),
         ilike(workshopOrders.orderNo, p),
         ilike(workshopOrders.designDescription, p),
-        ilike(clients.name, p),
+        ...(f.showClient ? [ilike(clients.name, p)] : []),
         ilike(workshopOrders.certificate, p),
         ilike(workshopOrders.mainStoneDescription, p),
       )!,
@@ -78,7 +80,7 @@ export async function listOrders(db: Db, f: OrderFilters) {
   }
   const cond = and(...where);
   const rows = await db
-    .select({ o: workshopOrders, clientName: clients.name, ownerName: sql<string | null>`coalesce(${users.name}, ${users.email})` })
+    .select({ o: workshopOrders, clientName: f.showClient ? clients.name : sql<string | null>`null`, ownerName: sql<string | null>`coalesce(${users.name}, ${users.email})` })
     .from(workshopOrders)
     .leftJoin(clients, eq(clients.id, workshopOrders.clientId))
     .leftJoin(users, eq(users.id, workshopOrders.ownerId))
@@ -140,13 +142,15 @@ export async function currentStages(db: Db, orderIds: string[]) {
   return out;
 }
 
-export async function getOrder(db: Db, id: string) {
-  const [row] = await db
+/** Dane klienta tylko jawnie (opts.client = seesClients(user)); domyślnie ukryte. */
+export async function getOrder(db: Db, id: string, opts: { client: boolean } = { client: false }) {
+  const [found] = await db
     .select({ o: workshopOrders, client: clients })
     .from(workshopOrders)
     .leftJoin(clients, eq(clients.id, workshopOrders.clientId))
     .where(and(eq(workshopOrders.id, id), isNull(workshopOrders.deletedAt)));
-  if (!row) return null;
+  if (!found) return null;
+  const row = opts.client ? found : { ...found, client: null };
   const [stageRows, lines, orderStones, orderQuotes, files] = await Promise.all([
     db
       .select({ st: orderStages, label: productionStages.label, contractor: contractors.name })

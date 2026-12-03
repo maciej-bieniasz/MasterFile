@@ -9,7 +9,7 @@ import { costLines, stones, workshopOrders } from "@/db/schema";
 import type { ActionResult } from "@/components/action-form";
 import { COST_LINE_TYPES } from "@/domain/pricing";
 import { assertPermission } from "@/server/auth/dal";
-import { ForbiddenError, can, seesAllOrders } from "@/server/auth/policy";
+import { ForbiddenError, can, seesAllOrders, seesClients } from "@/server/auth/policy";
 import { assertOrderAccess, assertStageInOrder, assertValidOwner, resolveOwner } from "@/server/order-access";
 import { checkbox, optDate, optDecimal, optText, optUuid, parseForm, reqDecimal, runAction, optVatRate } from "@/server/forms";
 import { fxRateOn } from "@/server/market/service";
@@ -143,7 +143,9 @@ export async function saveOrderAction(id: string | null, _: ActionResult, fd: Fo
     const p = parseForm(orderSchema, fd);
     if ("error" in p) return { error: p.error };
     const finance = can(user, "orders.finance");
-    const input = toInput(p.data, finance);
+    const input: Partial<ReturnType<typeof toInput>> = toInput(p.data, finance);
+    // Bez dostępu do danych klientów pole „Klient” nie jest wyświetlane – nie zmieniamy klienta zlecenia.
+    if (!seesClients(user)) delete input.clientId;
     const { db } = await getDb();
     const [current] = id ? await db.select({ ownerId: workshopOrders.ownerId }).from(workshopOrders).where(eq(workshopOrders.id, id)) : [];
     if (id) await assertOrderAccess(db, user, id);

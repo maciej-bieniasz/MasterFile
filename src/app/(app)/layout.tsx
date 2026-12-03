@@ -20,6 +20,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   return (
     <AppShell
       initialCollapsed={collapsed}
+      admin={user.role === "admin"}
       brand={
         <Link href="/" className="group block leading-none">
           <span className="block font-serif text-[22px] text-ink transition-colors group-hover:text-taupe-dark">Ekspert Diamentów</span>

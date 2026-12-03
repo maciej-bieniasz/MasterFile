@@ -10,7 +10,7 @@ import { formatDate, formatNum, formatPct, formatPln } from "@/lib/format";
 import { COST_LINE_LABELS, ORDER_STATUS, STAGE_STATUS, STONE_LOCATION, options, recordOptions } from "@/lib/labels";
 import { rateGrossProfit } from "@/domain/pricing";
 import { requirePermission } from "@/server/auth/dal";
-import { can, seesAllOrders } from "@/server/auth/policy";
+import { can, seesAllOrders, seesClients } from "@/server/auth/policy";
 import { contractorOptions, stageList } from "@/server/common";
 import { orderFormOptions } from "@/server/order-options";
 import { getOrder, weightsOf } from "@/server/orders";
@@ -47,13 +47,13 @@ export default async function OrderPage({ params }: PageProps<"/zlecenia/[id]">)
   const { db } = await getDb();
   // Pracownik z „własnymi zleceniami”: cudze zlecenie wygląda jak nieistniejące.
   if (!(await hasOrderAccess(db, user, id))) notFound();
-  const data = await getOrder(db, id);
+  const data = await getOrder(db, id, { client: seesClients(user) });
   if (!data) notFound();
   const { o, client } = data;
   const money = can(user, "orders.finance");
   const write = can(user, "orders.write");
   const [opts, contractors, allStages, settings, freeStones] = await Promise.all([
-    orderFormOptions(db, { owners: seesAllOrders(user), currentOwnerId: data.o.ownerId }),
+    orderFormOptions(db, { owners: seesAllOrders(user), currentOwnerId: data.o.ownerId, clients: seesClients(user) }),
     contractorOptions(db),
     stageList(db),
     loadSettings(db),
@@ -74,7 +74,7 @@ export default async function OrderPage({ params }: PageProps<"/zlecenia/[id]">)
         title={`Zlecenie ${o.number}`}
         description={
           <>
-            {client ? <Link className="underline" href={`/klienci/${client.id}`}>{client.name}</Link> : "bez klienta"} · zamówione {formatDate(o.orderDate)} · termin{" "}
+            {seesClients(user) && <>{client ? <Link className="underline" href={`/klienci/${client.id}`}>{client.name}</Link> : "bez klienta"} · </>}zamówione {formatDate(o.orderDate)} · termin{" "}
             {formatDate(o.deadline)}
           </>
         }

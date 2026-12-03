@@ -4,12 +4,12 @@ import { eq } from "drizzle-orm";
 import { createDb, type DbHandle } from "@/db/client";
 import { seed } from "@/db/seed";
 import { clients, orderStages, stones, users, workshopOrders } from "@/db/schema";
-import { ForbiddenError } from "./auth/policy";
+import { ForbiddenError, seesClients } from "./auth/policy";
 import { assertOrderAccess, assertStageInOrder, assertValidOwner, hasOrderAccess, ordersOwnerFilter, resolveOwner } from "./order-access";
 import { exportClientData, listClients } from "./clients";
 import { getStone } from "./stones";
 import { attachStoneToOrder } from "./orders";
-import { listOrders } from "./orders";
+import { getOrder, listOrders } from "./orders";
 import { dec } from "@/domain/decimal";
 
 let h: DbHandle;
@@ -136,5 +136,29 @@ describe("dostęp do zleceń", () => {
     const [s] = await h.db.insert(stones).values({ kind: "lab", costPln: "10", orderId: theirs }).returning();
     const data = await getStone(h.db, s.id);
     expect(Object.keys(data!.order!).sort()).toEqual(["id", "number", "ownerId"]);
+  });
+
+  it("bez dostępu do klientów: lista zleceń bez nazwy klienta, a szukanie po nazwisku nic nie zwraca", async () => {
+    const [c] = await h.db.insert(clients).values({ name: "Zofia Tajna", normalizedName: "zofia tajna" }).returning();
+    await h.db.insert(workshopOrders).values({ number: "PR-2026-9040", clientId: c.id, ownerId: own.id });
+    const visible = await listOrders(h.db, { q: "PR-2026-9040", owner: own.id, page: 1, showClient: true });
+    expect(visible.rows[0].clientName).toBe("Zofia Tajna");
+    // Domyślnie ukryte: zapomniana flaga nie może ujawnić klienta.
+    const hidden = await listOrders(h.db, { q: "PR-2026-9040", owner: own.id, page: 1 });
+    expect(hidden.rows).toHaveLength(1);
+    expect(hidden.rows[0].clientName).toBeNull();
+    expect((await listOrders(h.db, { q: "Tajna", owner: own.id, page: 1 })).total).toBe(0);
+    expect((await listOrders(h.db, { q: "Tajna", owner: own.id, page: 1, showClient: true })).total).toBe(1);
+    expect((await listOrders(h.db, { overdue: true, owner: own.id, page: 1 })).rows.every((r) => r.clientName === null)).toBe(true);
+    const full = await getOrder(h.db, theirs, { client: false });
+    expect(full!.client).toBeNull();
+  });
+
+  it("dane klienta w zleceniach: tylko z uprawnieniem „Klienci i leady”", () => {
+    expect(seesClients({ role: "staff", permissions: ["orders.own"] })).toBe(false);
+    expect(seesClients({ role: "staff", permissions: ["orders.all", "orders.finance"] })).toBe(false);
+    expect(seesClients({ role: "staff", permissions: ["orders.own", "clients"] })).toBe(true);
+    expect(seesClients({ role: "admin", permissions: [] })).toBe(true);
+    expect(seesClients({ role: "contractor", permissions: ["clients"] })).toBe(false);
   });
 });

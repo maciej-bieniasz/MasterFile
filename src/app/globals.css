@@ -23,6 +23,8 @@
   --color-taupe: #9f9395;
   --color-taupe-dark: #7d7173;
   --color-ink: #0f0b05;
+  /* Tło menu administratora: ciepły, lekko ciemniejszy odcień kremowego (odróżnia rolę od pracownika). */
+  --color-sand: #f3ece3;
   /* Ciepła szarość pod kolor tekstu strony. */
   --color-stone-900: #0f0b05;
 
@@ -78,4 +80,9 @@
     text-transform: uppercase;
     color: var(--color-taupe-dark);
   }
+}
+
+/* Menu administratora: na ciemniejszym tle etykiety sekcji ciemniejsze (kontrast WCAG AA ≥ 4,5:1). */
+[data-role="admin"] .eyebrow {
+  color: #655a5c;
 }

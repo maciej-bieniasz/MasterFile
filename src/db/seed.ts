@@ -2,7 +2,7 @@
  * Dane startowe: etapy produkcji, słowniki, reguły marży i ustawienia.
  * Idempotentne: można uruchamiać wielokrotnie.
  */
-import type { Db } from "./client";
+import { inTransaction, type Db } from "./client";
 import { dictionaries, marginRuleSets, marginRules, productionStages, settings } from "./schema";
 import { DEFAULT_SETTINGS, INITIAL_MARGIN_RULES } from "@/domain/pricing";
 
@@ -135,26 +135,30 @@ export async function seed(db: Db) {
       .onConflictDoNothing();
   }
 
-  const inserted = await db
-    .insert(marginRuleSets)
-    .values({
-      version: INITIAL_MARGIN_RULES.version,
-      validFrom: INITIAL_MARGIN_RULES.validFrom,
-      note: "Z formuły IFS kalkulator!H30. Do zatwierdzenia przez admina (Q2).",
-    })
-    .onConflictDoNothing()
-    .returning({ id: marginRuleSets.id });
-  if (inserted.length) {
-    await db.insert(marginRules).values(
-      INITIAL_MARGIN_RULES.rules.map((r) => ({
-        ruleSetId: inserted[0].id,
-        category: r.category,
-        caratFrom: r.caratFrom === null ? null : String(r.caratFrom),
-        caratTo: r.caratTo === null ? null : String(r.caratTo),
-        multiplier: String(r.multiplier),
-      })),
-    );
-  }
+  // Zestaw reguł i jego reguły razem: przerwa w połowie nie może zostawić pustego zestawu
+  // (onConflictDoNothing przy następnym starcie już by go nie uzupełnił).
+  await inTransaction(db, async (db) => {
+    const inserted = await db
+      .insert(marginRuleSets)
+      .values({
+        version: INITIAL_MARGIN_RULES.version,
+        validFrom: INITIAL_MARGIN_RULES.validFrom,
+        note: "Z formuły IFS kalkulator!H30. Do zatwierdzenia przez admina (Q2).",
+      })
+      .onConflictDoNothing()
+      .returning({ id: marginRuleSets.id });
+    if (inserted.length) {
+      await db.insert(marginRules).values(
+        INITIAL_MARGIN_RULES.rules.map((r) => ({
+          ruleSetId: inserted[0].id,
+          category: r.category,
+          caratFrom: r.caratFrom === null ? null : String(r.caratFrom),
+          caratTo: r.caratTo === null ? null : String(r.caratTo),
+          multiplier: String(r.multiplier),
+        })),
+      );
+    }
+  });
 
   await db
     .insert(settings)

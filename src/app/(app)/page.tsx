@@ -7,7 +7,7 @@ import { todayIso } from "@/domain/workflow";
 import { formatDate, formatNum, formatPln } from "@/lib/format";
 import { ORDER_STATUS } from "@/lib/labels";
 import { requireUser } from "@/server/auth/dal";
-import { can } from "@/server/auth/policy";
+import { can, seesClients } from "@/server/auth/policy";
 import { pnl } from "@/server/finance";
 import { latestRate, RATE_KINDS, type MarketRateKind } from "@/server/market/service";
 import { listOrders } from "@/server/orders";
@@ -38,7 +38,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
       .innerJoin(workshopOrders, eq(workshopOrders.id, orderStages.orderId))
       .where(and(eq(orderStages.status, "blocked"), isNull(workshopOrders.deletedAt), mine)),
     Promise.all(kinds.map((k) => latestRate(db, k))),
-    listOrders(db, { overdue: true, owner, page: 1, pageSize: 500 }),
+    listOrders(db, { overdue: true, owner, showClient: seesClients(user), page: 1, pageSize: 500 }),
   ]);
   const finance = can(user, "finance.read");
   const month = Number(today.slice(5, 7));
@@ -78,7 +78,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
             empty="Brak zleceń po terminie."
             columns={[
               { key: "n", label: "Zlecenie", render: (r) => r.o.number },
-              { key: "c", label: "Klient", render: (r) => r.clientName ?? "–" },
+              ...(seesClients(user) ? [{ key: "c", label: "Klient", render: (r: (typeof late.rows)[number]) => r.clientName ?? "–" }] : []),
               { key: "t", label: "Termin", render: (r) => <span className="text-red-700">{formatDate(r.o.deadline)}</span> },
               { key: "s", label: "Status", render: (r) => <Badge color={ORDER_STATUS[r.o.status].color}>{ORDER_STATUS[r.o.status].label}</Badge> },
               { key: "e", label: "Etap", render: (r) => (r.stage ? `${r.stage.label}${r.stage.contractor ? ` · ${r.stage.contractor}` : ""}` : "–") },

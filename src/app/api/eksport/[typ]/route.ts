@@ -7,7 +7,7 @@ import { todayIso } from "@/domain/workflow";
 import { DELIVERY_STATUS, ORDER_STATUS, PAYMENT_STATUS, PRODUCT_STATUS, STONE_LOCATION, STONE_PURPOSE } from "@/lib/labels";
 import { audit } from "@/server/audit";
 import { currentUser } from "@/server/auth/dal";
-import { can, canExport } from "@/server/auth/policy";
+import { can, canExport, seesClients } from "@/server/auth/policy";
 import { pnl, REVENUE_STREAMS, type Stream } from "@/server/finance";
 import { fileResponse, toCsv, toXlsx, type Col, type Sheet } from "@/server/export";
 import { currentStages } from "@/server/orders";
@@ -55,7 +55,8 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/eksport/[typ
       const stages = await currentStages(db, rows.map((r) => r.o.id));
       const cols: Col[] = [
         { header: "Numer", key: "number", width: 14 },
-        { header: "Klient", key: "client", width: 26 },
+        // Bez dostępu do klientów kolumny nie ma (pusta sugerowałaby „zlecenia bez klienta”).
+        ...(seesClients(user) ? [{ header: "Klient", key: "client", width: 26 } as Col] : []),
         { header: "Data zamówienia", key: "orderDate", date: true },
         { header: "Termin", key: "deadline", date: true },
         { header: "Status", key: "status", width: 14 },
@@ -81,7 +82,8 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/eksport/[typ
         columns: cols,
         rows: rows.map((r) => ({
           ...r.o,
-          client: r.client,
+          client: seesClients(user) ? r.client : undefined,
+          clientId: seesClients(user) ? r.o.clientId : undefined,
           status: ORDER_STATUS[r.o.status].label,
           stage: stages.get(r.o.id)?.label ?? "",
           invoices: r.o.invoices.map((i) => i.number).join(", "),

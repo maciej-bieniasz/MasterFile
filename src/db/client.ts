@@ -17,6 +17,8 @@ export interface DbHandle {
   db: Db;
   driver: "pg" | "pglite";
   migrate: () => Promise<void>;
+  /** Start aplikacji: migracje + krok startowy (dane startowe, konta) – w chmurze pod jedną blokadą. */
+  startup: (step: (db: Db) => Promise<void>) => Promise<void>;
   close: () => Promise<void>;
 }
 
@@ -41,6 +43,11 @@ export async function createDb(url = process.env.DATABASE_URL): Promise<DbHandle
       db: db as unknown as Db,
       driver: "pglite",
       migrate: () => migrate(db, { migrationsFolder: MIGRATIONS_FOLDER }),
+      // PGlite: jedno połączenie w jednym procesie – zapytania i tak idą po kolei.
+      startup: async (step) => {
+        await migrate(db, { migrationsFolder: MIGRATIONS_FOLDER });
+        await step(db as unknown as Db);
+      },
       close: () => client.close(),
     };
   }
@@ -62,6 +69,15 @@ export async function createDb(url = process.env.DATABASE_URL): Promise<DbHandle
         withMigrationLock(
           () => pool.connect(),
           (client) => migrate(drizzle(client as never, { schema }), { migrationsFolder: MIGRATIONS_FOLDER }),
+        ),
+      startup: (step) =>
+        withMigrationLock(
+          () => pool.connect(),
+          async (client) => {
+            const locked = drizzle(client as never, { schema });
+            await migrate(locked, { migrationsFolder: MIGRATIONS_FOLDER });
+            await step(locked as unknown as Db);
+          },
         ),
       close: () => pool.end(),
     };

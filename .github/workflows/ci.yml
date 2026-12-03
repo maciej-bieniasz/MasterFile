@@ -2,7 +2,8 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # Także gałąź bazowa nowej aplikacji: merge (fast-forward) jest sprawdzany ponownie po fakcie.
+    branches: [main, feature/nowa-aplikacja]
   pull_request:
 
 concurrency:

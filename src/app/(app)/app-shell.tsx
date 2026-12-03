@@ -8,7 +8,20 @@ import { NAV_COOKIE } from "@/lib/nav";
  * Stan zapisywany w ciasteczku, więc serwer renderuje od razu właściwy układ (bez mignięcia).
  * Skrót: Ctrl+B / ⌘B. Na telefonie menu działa jak dotąd (rozwijane przyciskiem „Menu”).
  */
-export function AppShell({ initialCollapsed, brand, nav, children }: { initialCollapsed: boolean; brand: ReactNode; nav: ReactNode; children: ReactNode }) {
+export function AppShell({
+  initialCollapsed,
+  brand,
+  nav,
+  children,
+  admin = false,
+}: {
+  initialCollapsed: boolean;
+  brand: ReactNode;
+  nav: ReactNode;
+  children: ReactNode;
+  /** Administrator: menu w odcieniu „sand”, żeby było widać, że pracuje się z pełnymi uprawnieniami. */
+  admin?: boolean;
+}) {
   const [collapsed, setCollapsed] = useState(initialCollapsed);
 
   const toggle = useCallback(() => {
@@ -36,7 +49,8 @@ export function AppShell({ initialCollapsed, brand, nav, children }: { initialCo
     <div className="flex min-h-screen flex-col md:flex-row">
       <aside
         id="menu-boczne"
-        className={`relative border-b border-line bg-white md:sticky md:top-0 md:h-screen md:w-60 md:shrink-0 md:overflow-y-auto md:border-b-0 md:border-r ${collapsed ? "md:hidden" : ""}`}
+        data-role={admin ? "admin" : "staff"}
+        className={`relative border-b border-line ${admin ? "bg-sand" : "bg-white"} md:sticky md:top-0 md:h-screen md:w-60 md:shrink-0 md:overflow-y-auto md:border-b-0 md:border-r ${collapsed ? "md:hidden" : ""}`}
       >
         <div className="flex items-start justify-between gap-2 px-5 pb-4 pt-5">
           {brand}

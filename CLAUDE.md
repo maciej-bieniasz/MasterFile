@@ -67,6 +67,13 @@ Nie kończ, jeśli coś nie przechodzi – napraw albo jasno opisz, co nie dzia�
 - Sesja robiąca zmiany: bierze pierwsze zadanie, oznacza `[~]`, po zakończeniu `[x]` + data i przenosi do „Zrobione”.
 - Zawsze edytuj pojedyncze linie tego pliku (nigdy nie zapisuj go w całości) – druga sesja mogła coś dopisać.
 
+## Merge (bez technicznej ochrony gałęzi – repo prywatne na darmowym koncie)
+
+- Zmiany trafiają do `main` i `feature/nowa-aplikacja` **tylko przez PR i tylko po zielonym CI** na ostatnim commicie PR
+  (`gh pr checks <nr>` albo API `commits/<sha>/check-runs`). Nigdy bezpośredni push z niesprawdzonym kodem, nigdy `--force`.
+- Merge jako fast-forward (`git push origin <gałąź>:<baza>` po `git merge-base --is-ancestor`) – bez commitu scalającego.
+- CI uruchamia się też po wypchnięciu na `main` i `feature/nowa-aplikacja`: czerwony wynik po merge = natychmiastowa poprawka.
+
 ## Przegląd
 
 Po zmianach w logice danych uruchom subagenta **data-reviewer** (`.claude/agents/data-reviewer.md`) na swoim diffie.

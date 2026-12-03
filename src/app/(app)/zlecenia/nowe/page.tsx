@@ -2,7 +2,7 @@ import { getDb } from "@/db/client";
 import { ActionForm } from "@/components/action-form";
 import { Card, PageHeader } from "@/components/ui";
 import { requirePermission } from "@/server/auth/dal";
-import { can, seesAllOrders } from "@/server/auth/policy";
+import { can, seesAllOrders, seesClients } from "@/server/auth/policy";
 import { stageList } from "@/server/common";
 import { orderFormOptions } from "@/server/order-options";
 import { saveOrderAction } from "../actions";
@@ -14,7 +14,7 @@ export default async function NewOrderPage({ searchParams }: PageProps<"/zleceni
   const user = await requirePermission("orders.write");
   const { klient } = (await searchParams) as { klient?: string };
   const { db } = await getDb();
-  const [opts, stages] = await Promise.all([orderFormOptions(db, { owners: seesAllOrders(user) }), stageList(db)]);
+  const [opts, stages] = await Promise.all([orderFormOptions(db, { owners: seesAllOrders(user), clients: seesClients(user) }), stageList(db)]);
   return (
     <>
       <PageHeader title="Nowe zlecenie pracowni" back={{ href: "/zlecenia", label: "Zlecenia" }} />
