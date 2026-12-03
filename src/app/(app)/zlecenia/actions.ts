@@ -72,6 +72,7 @@ const orderSchema = z.object({
   /** "" = brak opiekuna; niepoprawny identyfikator to błąd (nie ciche wyczyszczenie). */
   ownerId: z
     .union([z.literal(""), z.uuid("Niepoprawny opiekun"), z.null(), z.undefined()])
+    .optional()
     .transform((v) => v || null),
 });
 
@@ -117,6 +118,25 @@ function toInput(d: z.output<typeof orderSchema>, finance: boolean) {
   };
 }
 
+/** Checkboxy formularza zlecenia – zawsze renderowane, więc brak w FormData znaczy „odznaczony”. */
+const ORDER_CHECKBOXES = new Set(["highPotential", "clientSuppliedMetal"]);
+
+/**
+ * Edycja: zapisujemy tylko pola, które formularz wysłał. Pole niewyświetlane danej roli
+ * (np. „Rozliczenie” bez uprawnienia do kwot) nie może być po cichu wyczyszczone.
+ * Pole wysłane puste nadal czyści wartość.
+ */
+function onlySubmitted<T extends Record<string, unknown>>(input: T, fd: FormData): Partial<T> {
+  const sent = (k: string) => {
+    if (ORDER_CHECKBOXES.has(k)) return true;
+    if (k === "spec") return [...fd.keys()].some((f) => f.startsWith("spec_"));
+    if (k === "invoices") return fd.has("invoiceNumbers");
+    if (k === "revenueNet") return fd.has("revenueNet") || fd.has("revenueGross");
+    return fd.has(k);
+  };
+  return Object.fromEntries(Object.entries(input).filter(([k]) => sent(k))) as Partial<T>;
+}
+
 export async function saveOrderAction(id: string | null, _: ActionResult, fd: FormData): Promise<ActionResult> {
   return runAction(async () => {
     const user = await assertPermission("orders.write");
@@ -134,7 +154,7 @@ export async function saveOrderAction(id: string | null, _: ActionResult, fd: Fo
     if (ownerId !== undefined && ownerId !== current?.ownerId) await assertValidOwner(db, ownerId);
     if (ownerId !== undefined) Object.assign(input, { ownerId });
     if (id) {
-      await updateOrder(db, user.id, id, input);
+      await updateOrder(db, user.id, id, onlySubmitted(input, fd));
       revalidatePath(`/zlecenia/${id}`);
       return { ok: "Zapisano." };
     }

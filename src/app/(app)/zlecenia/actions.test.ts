@@ -1,0 +1,210 @@
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import type { users as usersTable } from "@/db/schema";
+
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  redirect: vi.fn((url: string) => {
+    throw Object.assign(new Error("NEXT_REDIRECT"), { digest: `NEXT_REDIRECT;${url}` });
+  }),
+}));
+vi.mock("server-only", () => ({}));
+
+/** Zalogowany użytkownik podmieniany w testach; assertPermission sprawdza prawdziwą politykę. */
+const session: { user: typeof usersTable.$inferSelect | null } = { user: null };
+vi.mock("@/server/auth/dal", async () => {
+  const policy = await import("@/server/auth/policy");
+  return {
+    ForbiddenError: policy.ForbiddenError,
+    assertPermission: vi.fn(async (action: Parameters<typeof policy.can>[1]) => {
+      if (!session.user || !policy.can(session.user, action)) throw new policy.ForbiddenError(action);
+      return session.user;
+    }),
+  };
+});
+process.env.DATABASE_URL = "pglite://memory";
+
+const { eq } = await import("drizzle-orm");
+const { getDb } = await import("@/db/client");
+const { seed } = await import("@/db/seed");
+const { costLines, orderStages, stones, users, workshopOrders } = await import("@/db/schema");
+const a = await import("./actions");
+
+type Db = Awaited<ReturnType<typeof getDb>>["db"];
+type U = typeof usersTable.$inferSelect;
+let db: Db;
+let admin: U, own: U, other: U, blocked: U;
+let mine: string, theirs: string, stageMine: string, stageTheirs: string, lineTheirs: string, stoneTheirs: string;
+
+function form(values: Record<string, string>) {
+  const f = new FormData();
+  for (const [k, v] of Object.entries(values)) f.set(k, v);
+  return f;
+}
+
+/** Wszystko, co składa się na zlecenie – do porównania „przed/po”. */
+async function snapshot(orderId: string) {
+  const [o] = await db.select().from(workshopOrders).where(eq(workshopOrders.id, orderId));
+  return {
+    o,
+    stages: await db.select().from(orderStages).where(eq(orderStages.orderId, orderId)),
+    lines: await db.select().from(costLines).where(eq(costLines.ownerId, orderId)),
+    stones: await db.select().from(stones).where(eq(stones.orderId, orderId)),
+  };
+}
+
+beforeAll(async () => {
+  const h = await getDb();
+  db = h.db;
+  await h.migrate();
+  await seed(db);
+  [admin, own, other, blocked] = await db
+    .insert(users)
+    .values([
+      { email: "adm@test", role: "admin" },
+      { email: "own@test", role: "staff", permissions: ["orders.own", "orders.finance"] },
+      { email: "other@test", role: "staff", permissions: ["orders.own"] },
+      { email: "blocked@test", role: "staff", permissions: ["orders.own"], active: false },
+    ])
+    .returning();
+  [{ id: mine }, { id: theirs }] = await db
+    .insert(workshopOrders)
+    .values([
+      { number: "PR-2026-8001", ownerId: own.id },
+      { number: "PR-2026-8002", ownerId: other.id },
+    ])
+    .returning();
+  [{ id: stageMine }, { id: stageTheirs }] = await db
+    .insert(orderStages)
+    .values([
+      { orderId: mine, stage: "design", seq: 1 },
+      { orderId: theirs, stage: "design", seq: 1 },
+    ])
+    .returning();
+  [{ id: lineTheirs }] = await db
+    .insert(costLines)
+    .values({ owner: "order", ownerId: theirs, type: "design", amountNet: "100" })
+    .returning();
+  [{ id: stoneTheirs }] = await db.insert(stones).values({ kind: "lab", costPln: "50", orderId: theirs }).returning();
+}, 60_000);
+
+describe("akcje zleceń – pracownik z „własnymi zleceniami”", () => {
+  const attempts: [string, () => Promise<unknown>][] = [
+    ["zapis formularza", () => a.saveOrderAction(theirs, {}, form({ designDescription: "przejęte" }))],
+    ["zmiana statusu", () => a.setOrderStatusAction(theirs, form({ status: "done" }))],
+    ["edycja etapu", () => a.updateStageAction(theirs, stageTheirs, {}, form({ status: "done" }))],
+    ["etap cudzego zlecenia przez własne", () => a.updateStageAction(mine, stageTheirs, {}, form({ status: "done" }))],
+    ["dodanie etapu", () => a.addStageAction(theirs, form({ stage: "casting" }))],
+    ["usunięcie etapu", () => a.removeStageAction(theirs, stageTheirs)],
+    ["usunięcie cudzego etapu przez własne", () => a.removeStageAction(mine, stageTheirs)],
+    ["dodanie kosztu", () => a.addCostLineAction(theirs, {}, form({ type: "design", amount: "1", currency: "PLN" }))],
+    ["usunięcie kosztu", () => a.removeCostLineAction(theirs, lineTheirs)],
+    ["usunięcie cudzego kosztu przez własne", () => a.removeCostLineAction(mine, lineTheirs)],
+    ["masy", () => a.saveWeightsAction(theirs, {}, form({ castingGrams: "9" }))],
+    ["przypięcie kamienia", () => a.attachStoneAction(theirs, {}, form({ stoneId: stoneTheirs }))],
+    ["przepięcie cudzego kamienia do własnego", () => a.attachStoneAction(mine, {}, form({ stoneId: stoneTheirs }))],
+    ["odpięcie kamienia", () => a.detachStoneAction(theirs, stoneTheirs)],
+    ["odpięcie cudzego kamienia przez własne", () => a.detachStoneAction(mine, stoneTheirs)],
+    ["przeliczenie migawki", () => a.refreshSnapshotAction(theirs, {})],
+    ["usunięcie zlecenia", () => a.deleteOrderAction(theirs, {})],
+    ["pole z listy", () => a.updateOrderFieldAction(theirs, "status", "done")],
+  ];
+
+  it.each(attempts)("%s: odmowa i cudze zlecenie bez zmian", async (_name, run) => {
+    session.user = own;
+    const before = await snapshot(theirs);
+    const r = await run().then(
+      (v) => v,
+      (e: unknown) => e,
+    );
+    const denied =
+      r instanceof Error ? /uprawnie|Forbidden|Brak|przypisany/i.test(`${r.name} ${r.message}`) : /uprawnie|przypisany/i.test(String((r as { error?: string })?.error));
+    expect(denied, JSON.stringify(r)).toBe(true);
+    expect(await snapshot(theirs)).toEqual(before);
+  });
+
+  it("na własnym zleceniu te same akcje działają", async () => {
+    session.user = own;
+    expect(await a.updateOrderFieldAction(mine, "status", "in_production")).toEqual({});
+    expect((await snapshot(mine)).o.status).toBe("in_production");
+    expect((await a.updateStageAction(mine, stageMine, {}, form({ status: "done" }))).ok).toBeTruthy();
+    expect((await snapshot(mine)).stages[0].status).toBe("done");
+  });
+});
+
+describe("opiekun przy zapisie zlecenia", () => {
+  const createdId = async (fd: FormData) => {
+    const r = await a.saveOrderAction(null, {}, fd).catch((e: { digest?: string }) => e);
+    const m = /\/zlecenia\/([0-9a-f-]{36})/.exec((r as { digest?: string }).digest ?? "");
+    expect(m, JSON.stringify(r)).not.toBeNull();
+    return m![1];
+  };
+  const ownerOf = async (id: string) => (await db.select().from(workshopOrders).where(eq(workshopOrders.id, id)))[0].ownerId;
+
+  it("„własne”: nowe zlecenie zawsze na siebie, nawet gdy formularz wskazuje innego", async () => {
+    session.user = own;
+    const id = await createdId(form({ ownerId: other.id }));
+    expect(await ownerOf(id)).toBe(own.id);
+  });
+
+  it("„własne”: przy edycji własnego zlecenia nie da się oddać go innemu", async () => {
+    session.user = own;
+    expect((await a.saveOrderAction(mine, {}, form({ ownerId: other.id }))).ok).toBeTruthy();
+    expect(await ownerOf(mine)).toBe(own.id);
+  });
+
+  it("admin: pusty wybór czyści opiekuna; zły identyfikator to błąd, nie wyczyszczenie", async () => {
+    session.user = admin;
+    const id = await createdId(form({ ownerId: own.id }));
+    expect(await ownerOf(id)).toBe(own.id);
+    expect((await a.saveOrderAction(id, {}, form({ ownerId: "zepsute" }))).error).toMatch(/opiekun/i);
+    expect(await ownerOf(id)).toBe(own.id);
+    expect((await a.saveOrderAction(id, {}, form({ ownerId: "" }))).ok).toBeTruthy();
+    expect(await ownerOf(id)).toBeNull();
+  });
+
+  it("admin: nie przypisze zablokowanego, ale zapis zlecenia z zablokowanym opiekunem go nie czyści", async () => {
+    session.user = admin;
+    const id = await createdId(form({}));
+    expect((await a.saveOrderAction(id, {}, form({ ownerId: blocked.id }))).error).toMatch(/aktywnym/);
+    await db.update(workshopOrders).set({ ownerId: blocked.id }).where(eq(workshopOrders.id, id));
+    expect((await a.saveOrderAction(id, {}, form({ ownerId: blocked.id, designDescription: "x" }))).ok).toBeTruthy();
+    expect(await ownerOf(id)).toBe(blocked.id);
+  });
+});
+
+describe("edycja zlecenia nie czyści pól, których formularz nie pokazuje", () => {
+  it("pracownik bez „Kwot w zleceniach”: rozliczenie, data realizacji i link do Dysku bez zmian", async () => {
+    const [o] = await db
+      .insert(workshopOrders)
+      .values({
+        number: "PR-2026-8100",
+        ownerId: other.id,
+        completedAt: "2026-05-01",
+        driveUrl: "https://drive.example/x",
+        revenueNet: "100.00",
+        vatRate: "0.08",
+        invoices: [{ type: "invoice", number: "FV/1" }],
+        designDescription: "stary opis",
+      })
+      .returning();
+    session.user = other; // tylko orders.own – sekcja „Rozliczenie” nie jest renderowana
+    expect((await a.saveOrderAction(o.id, {}, form({ designDescription: "nowy opis" }))).ok).toBeTruthy();
+    const [after] = await db.select().from(workshopOrders).where(eq(workshopOrders.id, o.id));
+    expect(after).toMatchObject({
+      designDescription: "nowy opis",
+      completedAt: "2026-05-01",
+      driveUrl: "https://drive.example/x",
+      revenueNet: "100.00",
+      vatRate: "0.0800",
+      invoices: [{ type: "invoice", number: "FV/1" }],
+    });
+  });
+
+  it("pole obecne w formularzu, ale puste – czyści wartość (świadome usunięcie)", async () => {
+    const [o] = await db.insert(workshopOrders).values({ number: "PR-2026-8101", ownerId: own.id, driveUrl: "https://drive.example/y" }).returning();
+    session.user = own;
+    expect((await a.saveOrderAction(o.id, {}, form({ driveUrl: "" }))).ok).toBeTruthy();
+    const [after] = await db.select().from(workshopOrders).where(eq(workshopOrders.id, o.id));
+    expect(after.driveUrl).toBeNull();
+  });
+});

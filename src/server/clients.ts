@@ -17,7 +17,8 @@ export type ClientInput = {
   notes: string | null;
 };
 
-export async function listClients(db: Db, f: { q?: string; type?: string; page: number }) {
+/** ordersOwner: pracownik z „własnymi zleceniami” – liczniki tylko z jego zleceń. */
+export async function listClients(db: Db, f: { q?: string; type?: string; page: number; ordersOwner?: string }) {
   const where: SQL[] = [isNull(clients.deletedAt)];
   if (f.q) {
     const p = like(f.q);
@@ -28,7 +29,7 @@ export async function listClients(db: Db, f: { q?: string; type?: string; page: 
   const orderCount = db
     .select({ clientId: workshopOrders.clientId, n: count().as("n"), revenue: sql<string>`coalesce(sum(${workshopOrders.revenueNet}),0)`.as("revenue") })
     .from(workshopOrders)
-    .where(isNull(workshopOrders.deletedAt))
+    .where(and(isNull(workshopOrders.deletedAt), f.ordersOwner ? eq(workshopOrders.ownerId, f.ordersOwner) : undefined))
     .groupBy(workshopOrders.clientId)
     .as("oc");
   const rows = await db

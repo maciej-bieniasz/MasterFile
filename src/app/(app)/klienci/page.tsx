@@ -5,6 +5,7 @@ import { requirePermission } from "@/server/auth/dal";
 import { can } from "@/server/auth/policy";
 import { listClients } from "@/server/clients";
 import { pageOf, PAGE_SIZE, str } from "@/server/common";
+import { ordersOwnerFilter } from "@/server/order-access";
 
 export const metadata = { title: "Klienci" };
 
@@ -15,7 +16,7 @@ export default async function ClientsPage({ searchParams }: PageProps<"/klienci"
   const type = str(sp.typ);
   const page = pageOf(sp);
   const { db } = await getDb();
-  const { rows, total } = await listClients(db, { q, type, page });
+  const { rows, total } = await listClients(db, { q, type, page, ordersOwner: ordersOwnerFilter(user) });
   const showMoney = can(user, "orders.finance");
 
   return (

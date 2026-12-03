@@ -10,7 +10,7 @@ import { STONE_CATEGORY_LABELS } from "@/domain/pricing";
 import { formatDate, formatPln } from "@/lib/format";
 import { STONE_LOCATION, STONE_PURPOSE } from "@/lib/labels";
 import { requirePermission } from "@/server/auth/dal";
-import { can } from "@/server/auth/policy";
+import { can, seesAllOrders } from "@/server/auth/policy";
 import { clientOptions } from "@/server/clients";
 import { dictionaryOptions } from "@/server/common";
 import { getStone } from "@/server/stones";
@@ -49,7 +49,16 @@ export default async function StonePage({ params }: PageProps<"/kamienie/[id]">)
           value={data.purchase ? <Link className="underline" href={`/zakupy/${data.purchase.id}`}>{formatDate(data.purchase.purchaseDate)}</Link> : "–"}
           hint={data.supplier?.name}
         />
-        <Stat label="Zlecenie" value={data.order ? <Link className="underline" href={`/zlecenia/${data.order.id}`}>{data.order.number}</Link> : "–"} />
+        <Stat
+          label="Zlecenie"
+          value={
+            !data.order ? "–" : seesAllOrders(user) || data.order.ownerId === user.id ? (
+              <Link className="underline" href={`/zlecenia/${data.order.id}`}>{data.order.number}</Link>
+            ) : (
+              data.order.number
+            )
+          }
+        />
       </div>
       <div className="grid gap-4 xl:grid-cols-[3fr_2fr]">
         <div className="space-y-4">

@@ -4,9 +4,17 @@ import { dec } from "@/domain/decimal";
 import type { ActionResult } from "@/components/action-form";
 import { ForbiddenError } from "./auth/dal";
 
+/**
+ * Pola nieobowiązkowe mają `.optional()`: w Zod 4 brak klucza (niezaznaczony checkbox, pole niewyświetlane
+ * danej roli) inaczej kończy się błędem „expected nonoptional”, mimo że unia dopuszcza undefined.
+ * Uwaga przy edycji: brak pola daje null/false – akcja aktualizująca rekord powinna zapisywać tylko
+ * pola wysłane przez formularz (zob. onlySubmitted w zlecenia/actions.ts), inaczej wyczyści pola ukryte.
+ */
+
 /** Pusty tekst → null. */
 export const optText = z
   .union([z.string(), z.null(), z.undefined()])
+  .optional()
   .transform((v) => (typeof v === "string" && v.trim() !== "" ? v.trim() : null));
 
 export const reqText = (label: string) =>
@@ -15,6 +23,7 @@ export const reqText = (label: string) =>
 /** Liczba w zapisie polskim („1 234,56”) → string dziesiętny albo null. */
 export const optDecimal = z
   .union([z.string(), z.null(), z.undefined()])
+  .optional()
   .transform((v, ctx) => {
     if (v === null || v === undefined) return null;
     const s = v.replace(/[\s ]/g, "").replace(",", ".");
@@ -36,12 +45,14 @@ export const reqDecimal = (label: string) =>
 
 export const optDate = z
   .union([z.string(), z.null(), z.undefined()])
+  .optional()
   .transform((v) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null));
 
-export const checkbox = z.union([z.string(), z.null(), z.undefined()]).transform((v) => v === "on" || v === "true");
+export const checkbox = z.union([z.string(), z.null(), z.undefined()]).optional().transform((v) => v === "on" || v === "true");
 
 export const optUuid = z
   .union([z.string(), z.null(), z.undefined()])
+  .optional()
   .transform((v) => (v && /^[0-9a-f-]{36}$/i.test(v) ? v : null));
 
 /** FormData → obiekt (pola wielokrotne jako tablice, gdy nazwa kończy się na []). */

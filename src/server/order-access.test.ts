@@ -6,9 +6,11 @@ import { seed } from "@/db/seed";
 import { clients, orderStages, stones, users, workshopOrders } from "@/db/schema";
 import { ForbiddenError } from "./auth/policy";
 import { assertOrderAccess, assertStageInOrder, assertValidOwner, hasOrderAccess, ordersOwnerFilter, resolveOwner } from "./order-access";
-import { exportClientData } from "./clients";
+import { exportClientData, listClients } from "./clients";
+import { getStone } from "./stones";
 import { attachStoneToOrder } from "./orders";
 import { listOrders } from "./orders";
+import { dec } from "@/domain/decimal";
 
 let h: DbHandle;
 type U = typeof users.$inferSelect;
@@ -115,5 +117,24 @@ describe("dostęp do zleceń", () => {
     expect((await h.db.select().from(stones).where(eq(stones.id, free.id)))[0].orderId).toBe(mine);
     await expect(attachStoneToOrder(h.db, own.id, mine, taken.id)).rejects.toThrow(/przypisany/);
     expect((await h.db.select().from(stones).where(eq(stones.id, taken.id)))[0].orderId).toBe(theirs);
+  });
+
+  it("lista klientów: liczba zleceń i przychód tylko z widocznych zleceń", async () => {
+    const [c] = await h.db.insert(clients).values({ name: "Klient Licznik", normalizedName: "klient licznik" }).returning();
+    await h.db.insert(workshopOrders).values([
+      { number: "PR-2026-9030", clientId: c.id, ownerId: own.id, revenueNet: "100.00" },
+      { number: "PR-2026-9031", clientId: c.id, ownerId: other.id, revenueNet: "900.00" },
+    ]);
+    const row = async (u: U) => (await listClients(h.db, { q: "Klient Licznik", page: 1, ordersOwner: ordersOwnerFilter(u) })).rows[0];
+    expect(await row(own)).toMatchObject({ orders: 1 });
+    expect(dec((await row(own)).revenue!).toFixed(2)).toBe("100.00");
+    expect(await row(all)).toMatchObject({ orders: 2 });
+    expect(dec((await row(all)).revenue!).toFixed(2)).toBe("1000.00");
+  });
+
+  it("karta kamienia: z cudzego zlecenia tylko numer, id i opiekun – bez kwot i notatek", async () => {
+    const [s] = await h.db.insert(stones).values({ kind: "lab", costPln: "10", orderId: theirs }).returning();
+    const data = await getStone(h.db, s.id);
+    expect(Object.keys(data!.order!).sort()).toEqual(["id", "number", "ownerId"]);
   });
 });

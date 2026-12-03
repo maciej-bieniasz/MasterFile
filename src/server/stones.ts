@@ -216,7 +216,13 @@ export async function listStones(db: Db, f: { q?: string; location?: string; pur
 
 export async function getStone(db: Db, id: string) {
   const [row] = await db
-    .select({ s: stones, order: workshopOrders, purchase: stonePurchases, supplier: suppliers })
+    // Ze zlecenia tylko numer i opiekun: kamienie może przeglądać ktoś bez dostępu do tego zlecenia.
+    .select({
+      s: stones,
+      order: { id: workshopOrders.id, number: workshopOrders.number, ownerId: workshopOrders.ownerId },
+      purchase: stonePurchases,
+      supplier: suppliers,
+    })
     .from(stones)
     .leftJoin(workshopOrders, eq(workshopOrders.id, stones.orderId))
     .leftJoin(stonePurchases, eq(stonePurchases.id, stones.purchaseId))

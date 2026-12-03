@@ -17,9 +17,15 @@ Zasady (dla wszystkich sesji):
 - [ ] Dodatkowe ograniczenia do decyzji: workshop_orders.metal_cost ≥ 0, products.total_cost_net ≥ 0, gold_buybacks.buy_ratio w (0, 1], cost_lines: waluta ⇔ kurs; czy przychód serwisu może być ujemny (zwrot)?
 - [ ] Wyświetlanie i eksport przez Number (format.ts, export.ts toNum, porównania zera na stronach) – niskie ryzyko, do decimal przy okazji
 - [ ] Projekty: osobna zakładka „Projekty” (nr ref., nazwa, opis, link do Dysku, projektant); zlecenie wybiera projekt z listy; karta projektu pokazuje wszystkie zlecenia i klientów — WSTRZYMANE: projekt to NIE nr z kolumny G; czeka na opis, czym jest projekt i skąd go brać. Klient zawsze najpierw w zakładce Klienci (bez dodawania z formularza zlecenia)
-- [ ] Uprawnienia – dokończenie: istniejące zlecenia nie mają opiekuna (owner_id NULL) – ustalić, czy uzupełnić z historii (audit_log „create”) zanim komuś odbierze się „Zlecenia – wszystkie”; lista klientów liczy zlecenia/przychód ze wszystkich zleceń (clients.ts:28); karta kamienia pokazuje numer cudzego zlecenia; testy akcji zleceń dla pracownika „własne” (cudze orderId → brak zmian)
+- [ ] ZADANIA.md poza repozytorium: dopisać do .gitignore; plik jest dziś śledzony przez git, więc trzeba też `git rm --cached ZADANIA.md` (lokalny plik zostaje, terminale w tym samym folderze dalej go współdzielą)
+- [ ] Pracownik – widok podstawowy: domyślnie tylko zakładka „Zlecenia pracowni”, reszty zakładek i informacji nie widzi; administrator zmienia dostęp każdego pracownika do każdej zakładki; w „Zleceniach pracowni” pracownik nie widzi żadnych danych klienta (zlecenie dalej powiązane z klientem). Część jest już zrobiona (uprawnienia per pracownik, checkboxy) – sprawdzić, czego brakuje; ustalić, co jest daną wrażliwą (np. nr zlecenia, nazwa projektu?)
+- [ ] Testy do każdej nowej funkcji + merge do main tylko po zielonych testach: CI (ci.yml) już działa na PR – brakuje ochrony gałęzi main na GitHubie (wymagany zielony check CI, merge tylko przez PR). Na darmowym koncie ochrona gałęzi działa tylko w repo publicznym; repo prywatne wymaga GitHub Pro
+- [ ] Wizualne odróżnienie administratora od pracownika: menu boczne (src/app/(app)/app-shell.tsx) w lekko innym kolorze dla admina i dla pracownika, spójnym z obecnym designem; do wyboru, która rola dostaje nowy odcień
+- [ ] GitHub CLI (`gh`), żeby Claude sam otwierał PR i sprawdzał CI bez przeglądarki: `brew install gh`, logowanie robi użytkownik (`! gh auth login`, konto maciej-bieniasz); opcjonalnie zezwolenie na `gh` w .claude/settings.local.json
 
 ## Zrobione
+
+- [x] 2026-12-03 Uprawnienia – dokończenie: opiekun istniejących zleceń z historii (migracja 0007; zlecenia z importu zostają bez opiekuna); lista klientów i karta kamienia tylko z widocznych zleceń; testy izolacji wszystkich akcji zleceń; formularze: brakujące pole (niezaznaczony checkbox, pole ukryte dla roli) nie wywraca walidacji, a edycja zlecenia nie czyści pól, których formularz nie pokazuje
 
 - [x] 2026-12-03 Uprawnienia per pracownik (migracja 0006: obecni pracownicy bez zmian, nowi – tylko własne zlecenia), opiekun zlecenia, izolacja zleceń (listy, karta, PDF, pliki, eksport, pulpit), eksport wymaga dostępu do modułu, kamień przypinany tylko gdy wolny, checkboxy uprawnień w Użytkownikach; menu pracownika w wersji podstawowej bez Kamieni, Usług, Kalkulatorów i Administracji
 
