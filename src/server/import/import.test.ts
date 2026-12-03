@@ -68,4 +68,83 @@ describe("import arkusza", () => {
     expect(await h.db.select().from(workshopOrders)).toHaveLength(2);
     await h.close();
   });
+
+  it("liczy kwoty dziesiętnie – bez utraty grosza na float (zysk, netto serwisu, sumy, wyceny)", async () => {
+    const wb = new ExcelJS.Workbook();
+    const set = (ws: ExcelJS.Worksheet, row: number, cells: Record<string, ExcelJS.CellValue>) => {
+      for (const [c, v] of Object.entries(cells)) ws.getCell(`${c}${row}`).value = v;
+    };
+    const pipe = wb.addWorksheet("pipeline");
+    pipe.getRow(1).values = ["Client name"];
+    set(pipe, 2, { A: "Klient Duży", D: "Kolia", I: new Date("2026-03-02"), X: "zrealizowane", AE: "99999999999999.99", AD: "0.01" });
+    const s26 = wb.addWorksheet("sprzedaż 2026");
+    set(s26, 1, { C: 4.1 });
+    set(s26, 3, { B: new Date("2026-02-20"), C: 1.005, D: 1, L: "Dostawca", M: "zapłacone", P: "Round 0.1ct", U: "zrealizowane" });
+    set(s26, 4, { B: new Date("2026-02-21"), C: { formula: "D4*$C$1", result: undefined } as ExcelJS.CellValue, D: 0.245, L: "Dostawca", M: "zapłacone", P: "Round 0.2ct", U: "zrealizowane" });
+    set(s26, 5, { B: new Date("2026-02-22"), C: 10, J: 20, K: 1.005, L: "Dostawca", M: "zapłacone", P: "Round 0.3ct", U: "zrealizowane" });
+    const ek = wb.addWorksheet("ekspertyzy");
+    set(ek, 2, { A: new Date("2026-03-01"), B: "Pierścionek", D: 1, I: 1.005, K: 1.005, S: 0.1, T: 0.2, U: 0.00575 });
+    const zl = wb.addWorksheet("zlecenia");
+    set(zl, 2, { A: "Klient Serwis", D: "czyszczenie", H: new Date("2026-03-03"), J: 0.04305 });
+    const pnl = wb.addWorksheet("P&L");
+    set(pnl, 4, { C: 1.005 });
+    set(pnl, 5, { A: "Księgowy", C: 1.005 });
+    const st = await parseWorkbook(Buffer.from(await wb.xlsx.writeBuffer()), { year: 2026 });
+
+    expect(st.orders[0].grossProfit).toBe("99999999999999.98");
+    expect(st.purchases[0].costPln).toBe("1.01");
+    expect(st.purchases[1]).toMatchObject({ costPln: "1.00", fxRate: "4.100000", currency: "EUR" }); // 0,245 × 4,1 = 1,0045 → 1,00
+    expect(st.tickets[0].revenueNet).toBe("0.04");
+    expect(st.appraisals[0].inputs.stonesUsd).toBe("1.01");
+    expect(st.appraisals[0].inputs.marginPct).toBe("0.575");
+    expect(st.appraisals[0].result.baseValue).toBe("1.31");
+    const rec = (label: string) => st.reconciliation.find((x) => x.label.startsWith(label));
+    expect(rec("Koszty stałe 2026")).toMatchObject({ sheet: "1.01", app: "1.01" });
+    expect(rec("Zysk ze sprzedaży kamieni 2026")?.sheet).toBe("1.01");
+  });
+
+  it("zachowuje dokładnie duże liczby z komórek i nie zapisuje zerowego kursu", async () => {
+    const wb = new ExcelJS.Workbook();
+    const set = (ws: ExcelJS.Worksheet, row: number, cells: Record<string, ExcelJS.CellValue>) => {
+      for (const [c, v] of Object.entries(cells)) ws.getCell(`${c}${row}`).value = v;
+    };
+    const s26 = wb.addWorksheet("sprzedaż 2026");
+    set(s26, 1, { C: 4.05 });
+    set(s26, 3, { B: new Date("2026-02-20"), C: 12345678901.23, L: "Dostawca", M: "zapłacone", P: "Round 1ct", U: "zrealizowane" });
+    set(s26, 4, { B: new Date("2026-02-21"), C: 0, D: 100, L: "Dostawca", M: "zapłacone", P: "Round 0.2ct", U: "zrealizowane" });
+    set(s26, 5, { B: new Date("2026-02-22"), C: { formula: "D5*$C$1", result: undefined } as ExcelJS.CellValue, D: 100, L: "Dostawca", M: "zapłacone", P: "Round 0.3ct", U: "zrealizowane" });
+    const st = await parseWorkbook(Buffer.from(await wb.xlsx.writeBuffer()), { year: 2026 });
+    expect(st.purchases[0].costPln).toBe("12345678901.23");
+    expect(st.purchases[1].fxRate).not.toBe("0.000000");
+    expect(Number(st.purchases[1].fxRate)).toBeGreaterThan(0);
+    expect(st.warnings.some((w) => w.cell === "C4")).toBe(true);
+    expect(st.purchases[2]).toMatchObject({ currency: "USD", fxRate: "4.050000", costPln: "405.00" }); // 4,05 to jeszcze USD
+  });
+
+  it("zapis: marża 0 to 0 (nie brak), marża ≥ 100 → brak, zysk sprzedaży kamienia ujemny co do grosza", async () => {
+    const wb = new ExcelJS.Workbook();
+    const set = (ws: ExcelJS.Worksheet, row: number, cells: Record<string, ExcelJS.CellValue>) => {
+      for (const [c, v] of Object.entries(cells)) ws.getCell(`${c}${row}`).value = v;
+    };
+    const pipe = wb.addWorksheet("pipeline");
+    pipe.getRow(1).values = ["Client name"];
+    set(pipe, 2, { A: "Klient A", D: "Zero", I: new Date("2026-03-01"), X: "zrealizowane", AE: 1000, AD: 1000 });
+    set(pipe, 3, { A: "Klient B", D: "Ogromna", I: new Date("2026-03-02"), X: "zrealizowane", AE: 1, AD: -200 });
+    set(pipe, 4, { A: "Klient C", D: "Bez przychodu", I: new Date("2026-03-03"), X: "zrealizowane", AE: 0, AD: 50 });
+    const s26 = wb.addWorksheet("sprzedaż 2026");
+    set(s26, 3, { B: new Date("2026-02-21"), C: 1000.01, J: 899.995, L: "Dostawca", M: "zapłacone", P: "Round 0.3ct", T: "Klient A", U: "zrealizowane" });
+    const h = await createDb("pglite://memory");
+    await h.migrate();
+    await seed(h.db);
+    const res = await runImport(h.db, { name: "t.xlsx", data: Buffer.from(await wb.xlsx.writeBuffer()) }, { mode: "commit", year: 2026 });
+    expect(res.error).toBeUndefined();
+    const byName = Object.fromEntries((await h.db.select().from(workshopOrders)).map((o) => [o.designDescription, o]));
+    expect(byName["Zero"]).toMatchObject({ grossProfit: "0.00", grossMargin: "0.000000" });
+    expect(byName["Ogromna"]).toMatchObject({ grossProfit: "201.00", grossMargin: null });
+    expect(byName["Bez przychodu"]).toMatchObject({ grossProfit: "-50.00", grossMargin: null });
+    const [sale] = await h.db.select().from(stoneSales);
+    // Przychód zapisuje się do grosza (900,00), więc zysk musi wynikać z zapisanych kwot: 900,00 − 1000,01.
+    expect(sale).toMatchObject({ revenueNet: "900.00", profit: "-100.01" });
+    await h.close();
+  });
 });

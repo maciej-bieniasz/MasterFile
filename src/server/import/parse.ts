@@ -5,6 +5,7 @@
  */
 import ExcelJS from "exceljs";
 import { normalizeCertificate, normalizeName, normalizePhone, parseStoneDescription } from "@/domain/text";
+import { dec, moneyDiff, netFromGross, sum } from "@/domain/decimal";
 
 export const PRIVATE_SHEETS = ["tato", "umowa zlecenie", "subskrypcje"];
 const SKIPPED_SHEETS: Record<string, string> = {
@@ -239,7 +240,7 @@ class Reader {
   num(col: string, row: number): string | null {
     const p = this.v(col, row);
     if (p === null || p === "") return null;
-    if (typeof p === "number") return Number.isFinite(p) ? String(Math.round(p * 1e6) / 1e6) : null;
+    if (typeof p === "number") return Number.isFinite(p) ? dec(p).toDecimalPlaces(6).toFixed() : null;
     if (typeof p === "string") {
       const m = p.replace(/\s/g, "").replace(",", ".").match(/^-?\d+(\.\d+)?/);
       if (m) return m[0];
@@ -529,7 +530,7 @@ function parsePipeline(r: Reader, s: Staged) {
       metalCost: r.num("AA", row),
       totalCostNet: total,
       revenueNet: revenue,
-      grossProfit: revenue !== null && total !== null ? (Number(revenue) - Number(total)).toFixed(2) : r.num("AF", row),
+      grossProfit: revenue !== null && total !== null ? moneyDiff(revenue, total) : r.num("AF", row),
       invoices,
       reviewStatus: pick(REVIEW, r.text("AS", row)),
       driveNo: r.text("G", row),
@@ -556,23 +557,29 @@ function parseSales(r: Reader, s: Staged, year: 2025 | 2026) {
     ? { cert: null, forOrder: null, photo: "Q", recipient: "R", tracking: "S", status: "T", settlement: "U", proforma: "V", invoice: "W", comment: "X" }
     : { cert: "Q", forOrder: "R", photo: "S", recipient: "T", tracking: null, status: "U", settlement: "V", proforma: "X", invoice: "Y", comment: "Z" };
   let n = 0;
-  let sheetProfit = 0;
+  let sheetProfit = dec(0);
   for (let row = 3; row <= r.lastRow; row++) {
     const desc = r.text("P", row);
     const foreign = r.num("D", row);
     let costPln = r.num("C", row);
     if (!desc && !foreign && !costPln) continue;
+    if (costPln && dec(costPln).isZero() && foreign && !dec(foreign).isZero()) {
+      // C = 0 przy kwocie w walucie: kurs wyszedłby 0 – traktujemy koszt PLN jak brakujący.
+      r.warn(`C${row}`, "koszt PLN = 0 przy kwocie w walucie – kurs nieznany");
+      costPln = null;
+    }
     n++;
     const formula = r.formula("C", row);
-    let fx = costPln && foreign && Number(foreign) ? Number(costPln) / Number(foreign) : null;
+    let fx = costPln && foreign && !dec(foreign).isZero() ? dec(costPln).div(foreign) : null;
     if (!costPln && foreign) {
       // C bez wyniku: kurs z komórki nagłówka użytej w formule (A1..D1) albo średni dla waluty.
       const ref = formula?.match(/\$?([A-D])\$?1\b/)?.[1];
-      fx = ref ? Number(r.num(ref, 1)) : null;
-      if (fx) costPln = (Number(foreign) * fx).toFixed(2);
+      const head = ref ? r.num(ref, 1) : null;
+      fx = head && !dec(head).isZero() ? dec(head) : null;
+      if (fx) costPln = dec(foreign).mul(fx).toFixed(2);
       r.warn(`C${row}`, "koszt PLN bez wartości w eksporcie – przeliczony z kursu z nagłówka");
     }
-    const currency: "USD" | "EUR" | "PLN" = !foreign ? "PLN" : fx && fx > 4.05 ? "EUR" : "USD";
+    const currency: "USD" | "EUR" | "PLN" = !foreign ? "PLN" : fx && fx.gt("4.05") ? "EUR" : "USD";
     if (!costPln) {
       r.warn(`C${row}`, "brak kosztu – wiersz zaimportowany z kosztem 0");
       costPln = "0";
@@ -587,9 +594,9 @@ function parseSales(r: Reader, s: Staged, year: 2025 | 2026) {
     const cert = normalizeCertificate(certRaw) ?? normalizeCertificate(desc);
     const revenue = r.num("J", row);
     const profit = r.num("K", row);
-    if (profit) sheetProfit += Number(profit);
+    if (profit) sheetProfit = sheetProfit.plus(profit);
     const cancelled = delivery === "cancelled" || delivery === "returned";
-    const sale = !forOrder && !cancelled && revenue && Number(revenue) > 0;
+    const sale = !forOrder && !cancelled && revenue && dec(revenue).gt(0);
     const purpose = delivery === "returned" ? "return" : delivery === "cancelled" ? "cancelled" : delivery === "replacement" ? "replacement" : forOrder ? "order" : "sale";
     const location =
       delivery === "returned" || delivery === "cancelled"
@@ -613,8 +620,8 @@ function parseSales(r: Reader, s: Staged, year: 2025 | 2026) {
       purchaseDate: r.date("B", row) ?? monthToDate(r.text("A", row), year),
       currency,
       price: foreign ?? costPln,
-      fxRate: currency === "PLN" ? "1" : (fx ?? 1).toFixed(6),
-      costPln: Number(costPln).toFixed(2),
+      fxRate: currency === "PLN" ? "1" : (fx ?? dec(1)).toFixed(6),
+      costPln: dec(costPln).toFixed(2),
       paymentStatus: payRaw?.startsWith("zapłac") ? "paid" : payRaw?.startsWith("w rozlicz") ? "settling" : "to_pay",
       paymentAccount: r.text("N", row),
       deliveryStatus: delivery,
@@ -695,26 +702,26 @@ function parseAppraisals(r: Reader, s: Staged) {
     const item = r.text("B", row);
     if (!item) continue;
     n++;
-    const ct = Number(r.num("D", row) ?? 0) + Number(r.num("E", row) ?? 0);
-    const perCt = Number(r.num("I", row) ?? 0);
+    const ct = dec(r.num("D", row)).plus(dec(r.num("E", row)));
+    const perCt = dec(r.num("I", row));
     const fineness = Number(r.num("M", row) ?? 0);
     const grams = r.num("L", row) ?? "0";
     const stonesValue = r.num("K", row);
     const metalValue = r.num("S", row);
     const labour = r.num("T", row);
-    const base = [stonesValue, metalValue, labour].reduce((a, v) => a + Number(v ?? 0), 0);
+    const base = sum(...[stonesValue, metalValue, labour].map((v) => v ?? "0"));
     s.appraisals.push({
       src: { sheet: r.name, row },
       date: r.date("A", row),
       itemType: item,
       description: [r.text("F", row), r.text("G", row) && `szlif ${r.text("G", row)}`, r.text("H", row) && `fluo ${r.text("H", row)}`].filter(Boolean).join(", ") || null,
       inputs: {
-        stonesUsd: (perCt * ct).toFixed(2),
+        stonesUsd: perCt.mul(ct).toFixed(2),
         gold585Grams: fineness === 585 ? grams : "0",
         gold750Grams: fineness === 750 ? grams : "0",
         platinum950Grams: fineness === 950 ? grams : "0",
         labour: labour ?? "0",
-        marginPct: String(Math.round(Number(r.num("U", row) ?? 0) * 10000) / 100),
+        marginPct: dec(r.num("U", row)).mul(100).toFixed(),
         adjustments: {},
         stonesDescription: [r.num("C", row) && `${r.num("C", row)} szt.`, r.num("D", row) && `centralny ${r.num("D", row)} ct`, r.num("E", row) && `boczne ${r.num("E", row)} ct`, r.text("F", row)]
           .filter(Boolean)
@@ -742,7 +749,7 @@ function parseTickets(r: Reader, s: Staged, year: number) {
       r.warn("H", `daty jako nazwy miesięcy – przyjęto rok ${year}`);
       warnedYear = true;
     }
-    const net = r.num("K", row) ?? (r.num("J", row) ? (Number(r.num("J", row)) / 1.23).toFixed(2) : null);
+    const net = r.num("K", row) ?? netFromGross(r.num("J", row), "0.23");
     const statusRaw = r.text("G", row);
     s.tickets.push({
       src: { sheet: r.name, row },
@@ -775,9 +782,9 @@ function parsePnl(r: Reader, s: Staged, year: number) {
       n++;
     });
   }
-  const total = cols.reduce((a, col) => a + Number(r.num(col, 4) ?? 0), 0);
-  s.reconciliation.push({ label: `Koszty stałe ${year} (P&L!C4:N4)`, sheet: total.toFixed(2), app: s.fixedCosts.reduce((a, f) => a + Number(f.amountNet), 0).toFixed(2) });
-  const profit = cols.reduce((a, col) => a + Number(r.num(col, 24) ?? 0), 0);
+  const total = sum(...cols.map((col) => r.num(col, 4) ?? "0"));
+  s.reconciliation.push({ label: `Koszty stałe ${year} (P&L!C4:N4)`, sheet: total.toFixed(2), app: sum(...s.fixedCosts.map((f) => f.amountNet)).toFixed(2) });
+  const profit = sum(...cols.map((col) => r.num(col, 24) ?? "0"));
   s.reconciliation.push({ label: `Zysk ${year} wpisany ręcznie (P&L!C24:N24)`, sheet: profit.toFixed(2), app: "patrz Finanse → P&L" });
   return n;
 }

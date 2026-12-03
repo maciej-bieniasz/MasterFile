@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { dec } from "@/domain/decimal";
 import type { ActionResult } from "@/components/action-form";
 import { ForbiddenError } from "./auth/dal";
 
@@ -24,6 +25,11 @@ export const optDecimal = z
     }
     return s;
   });
+
+/** Stawka VAT jako ułamek 0–1 (np. 0,23); puste pole → 23%. */
+export const optVatRate = optDecimal
+  .transform((v) => v ?? "0.23")
+  .refine((v) => dec(v).gte(0) && dec(v).lte(1), "VAT: podaj ułamek od 0 do 1, np. 0,23");
 
 export const reqDecimal = (label: string) =>
   optDecimal.refine((v) => v !== null, `${label}: pole wymagane`).transform((v) => v as string);
