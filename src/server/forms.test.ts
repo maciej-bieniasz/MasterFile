@@ -1,6 +1,7 @@
+import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-const { optVatRate, runAction } = await import("./forms");
+const { optVatRate, runAction, uuidParam } = await import("./forms");
 
 describe("optVatRate – stawka VAT z formularza", () => {
   it("puste pole → domyślne 23%", () => {
@@ -55,5 +56,24 @@ describe("parseForm – pola, których przeglądarka nie wysłała", () => {
     expect(parseForm(z.object({ c: checkbox, e: checkbox, d: optDecimal }), fd)).toEqual({ error: "Niepoprawna liczba: „abc”" });
     fd.set("d", "1,5");
     expect(parseForm(z.object({ c: checkbox, e: checkbox, d: optDecimal }), fd)).toEqual({ data: { c: false, e: false, d: "1.5" } });
+  });
+});
+
+describe("uuidParam – identyfikator z adresu (np. ?klient=)", () => {
+  const ID = "3f2b8c1e-4d5a-4b6c-8d7e-9f0a1b2c3d4e";
+  it("poprawny UUID przechodzi (wielkość liter i spacje bez znaczenia)", () => {
+    expect(uuidParam(ID)).toBe(ID);
+    expect(uuidParam(` ${ID.toUpperCase()} `)).toBe(ID);
+  });
+  it("brak, pusty, śmieci, tablica (parametr podany dwa razy), obiekt – undefined", () => {
+    for (const v of [undefined, null, "", "  ", "abc", `${ID}x`, "1; drop table", [ID, ID], [ID], 42, { id: ID }]) expect(uuidParam(v)).toBeUndefined();
+  });
+  it("property: wynik to zawsze undefined albo UUID małymi literami", () => {
+    fc.assert(
+      fc.property(fc.oneof(fc.string(), fc.uuid(), fc.constant(undefined)), (v) => {
+        const r = uuidParam(v);
+        return r === undefined || /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(r);
+      }),
+    );
   });
 });

@@ -50,6 +50,13 @@ export const optDate = z
 
 export const checkbox = z.union([z.string(), z.null(), z.undefined()]).optional().transform((v) => v === "on" || v === "true");
 
+/** Identyfikator z adresu strony (np. `?klient=`): tylko pojedynczy poprawny UUID, inaczej undefined. */
+const uuidParamSchema = z.string().trim().toLowerCase().pipe(z.uuid());
+export function uuidParam(raw: unknown): string | undefined {
+  const r = uuidParamSchema.safeParse(raw);
+  return r.success ? r.data : undefined;
+}
+
 export const optUuid = z
   .union([z.string(), z.null(), z.undefined()])
   .optional()
