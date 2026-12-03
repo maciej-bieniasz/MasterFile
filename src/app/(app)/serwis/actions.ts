@@ -9,6 +9,7 @@ import { todayIso } from "@/domain/workflow";
 import { assertPermission } from "@/server/auth/dal";
 import { optDate, optDecimal, optText, optUuid, parseForm, reqText, runAction } from "@/server/forms";
 import { convertLead, saveLead, saveTicket } from "@/server/services";
+import { netFromGross } from "@/domain/decimal";
 
 const ticketSchema = z.object({
   clientId: optUuid,
@@ -31,7 +32,7 @@ export async function saveTicketAction(id: string | null, _: ActionResult, fd: F
     if ("error" in p) return p;
     const { revenueGross, ...d } = p.data;
     // Arkusz `zlecenia`: przychód wpisywany brutto, netto = brutto / 1,23.
-    const revenueNet = d.revenueNet ?? (revenueGross ? (Number(revenueGross) / 1.23).toFixed(2) : null);
+    const revenueNet = d.revenueNet ?? netFromGross(revenueGross, "0.23");
     const { db } = await getDb();
     const t = await saveTicket(db, user.id, id, { ...d, revenueNet, receivedAt: d.receivedAt ?? todayIso() });
     revalidatePath("/serwis");

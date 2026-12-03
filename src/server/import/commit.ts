@@ -27,6 +27,7 @@ import {
 import { normalizeName } from "@/domain/text";
 import { orderNumber } from "@/domain/workflow";
 import { orderRefOf, parseWorkbook, summarize, type ClientRef, type ImportSummary, type Staged, type StagedOrder } from "./parse";
+import { dec, moneyDiff, ratio } from "@/domain/decimal";
 
 export type ImportResult = { batchId: string; mode: "dry_run" | "commit"; summary: ImportSummary; created?: Record<string, number>; error?: string };
 
@@ -123,7 +124,7 @@ async function commit(db: Db, s: Staged, userId: string | null) {
     seqByYear.set(year, seq);
     const designerId = await ensureContractor(o.designer, "design");
     const setterId = await ensureContractor(o.setter, "setting");
-    const gm = o.revenueNet && Number(o.revenueNet) !== 0 && o.grossProfit ? (Number(o.grossProfit) / Number(o.revenueNet)).toFixed(6) : null;
+    const gm = ratio(o.grossProfit, o.revenueNet);
     const [row] = await db
       .insert(workshopOrders)
       .values({
@@ -151,7 +152,7 @@ async function commit(db: Db, s: Staged, userId: string | null) {
         totalCostNet: o.totalCostNet,
         revenueNet: o.revenueNet,
         grossProfit: o.grossProfit,
-        grossMargin: gm && Math.abs(Number(gm)) < 100 ? gm : null,
+        grossMargin: gm && dec(gm).abs().lt(100) ? gm : null,
         invoices: o.invoices,
         completedAt: o.completedAt ?? (o.status === "done" ? o.orderDate : null),
         reviewStatus: o.reviewStatus,
@@ -262,7 +263,7 @@ async function commit(db: Db, s: Staged, userId: string | null) {
         clientId: clientId(p.recipient),
         saleDate: p.purchaseDate,
         revenueNet: p.sale.revenueNet,
-        profit: p.sale.profit ?? (Number(p.sale.revenueNet) - Number(p.costPln)).toFixed(2),
+        profit: p.sale.profit ?? moneyDiff(p.sale.revenueNet, p.costPln),
         settlementCode: p.settlementCode,
         invoiceNo: p.sale.invoiceNo,
         importSource: p.src,

@@ -4,7 +4,7 @@ import { ActionForm } from "@/components/action-form";
 import { FieldGrid, NumberField, SelectField, TextField } from "@/components/fields";
 import { MonthChart } from "@/components/month-chart";
 import { ButtonLink, Card, PageHeader, Stat, cx } from "@/components/ui";
-import { sum } from "@/domain/decimal";
+import { ratio, sum } from "@/domain/decimal";
 import { formatPct, formatPln } from "@/lib/format";
 import { requirePermission } from "@/server/auth/dal";
 import { can } from "@/server/auth/policy";
@@ -44,6 +44,7 @@ export default async function PnlPage({ searchParams }: PageProps<"/finanse/pnl"
   const categories = [...new Set(months.flatMap((m) => Object.keys(m.fixed)))];
   const revenue = total((m) => m.revenueTotal);
   const gp = total((m) => m.grossProfit);
+  const margin = ratio(gp, revenue);
   const net = total((m) => m.net);
 
   return (
@@ -61,7 +62,7 @@ export default async function PnlPage({ searchParams }: PageProps<"/finanse/pnl"
       />
       <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat label="Przychód netto" value={formatPln(revenue)} />
-        <Stat label="Zysk brutto" value={formatPln(gp)} hint={Number(revenue) ? `marża ${formatPct(Number(gp) / Number(revenue))}` : undefined} />
+        <Stat label="Zysk brutto" value={formatPln(gp)} hint={margin ? `marża ${formatPct(margin)}` : undefined} />
         <Stat label="Koszty stałe" value={formatPln(total((m) => m.fixedTotal))} />
         <Stat label="Wynik netto" value={formatPln(net)} />
       </div>
@@ -69,7 +70,7 @@ export default async function PnlPage({ searchParams }: PageProps<"/finanse/pnl"
         title="Przychód netto i koszty łącznie (zł)"
         series={[
           { label: "Przychód netto", values: months.map((m) => Number(m.revenueTotal)) },
-          { label: "Koszty (sprzedaży + stałe)", values: months.map((m) => Number(m.cogsTotal) + Number(m.fixedTotal)) },
+          { label: "Koszty (sprzedaży + stałe)", values: months.map((m) => Number(sum(m.cogsTotal, m.fixedTotal))) },
         ]}
       />
       <div className="mt-4 overflow-x-auto rounded-lg border border-line bg-white">

@@ -13,6 +13,7 @@ import { getPurchase } from "@/server/stones";
 import { addStoneToPurchaseAction, deletePurchaseAction, reallocateAction, savePurchaseAction } from "../../kamienie/actions";
 import { StoneFields } from "../../kamienie/stone-fields";
 import { PurchaseFields } from "../purchase-fields";
+import { dec } from "@/domain/decimal";
 
 export default async function PurchasePage({ params }: PageProps<"/zakupy/[id]">) {
   const user = await requirePermission("stones.read");
@@ -28,7 +29,7 @@ export default async function PurchasePage({ params }: PageProps<"/zakupy/[id]">
     <>
       <PageHeader title={`Zakup ${p.supplierOrderNo ?? formatDate(p.purchaseDate)}`} description={data.supplier?.name} back={{ href: "/zakupy", label: "Zakupy" }} />
       <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Stat label="Cena + wysyłka" value={`${formatNum(Number(p.price) + Number(p.shippingFee))} ${p.currency}`} />
+        <Stat label="Cena + wysyłka" value={`${formatNum(dec(p.price).plus(dec(p.shippingFee)).toFixed(2))} ${p.currency}`} />
         <Stat label="Kurs" value={formatNum(p.fxRate, 4)} hint={p.fxSource === "NBP" ? "NBP" : p.fxSource === "manual" ? "ręczny" : "import"} />
         <Stat label="Koszt PLN" value={formatPln(p.costPln)} />
         <Stat label="Kamieni" value={data.stones.length} />

@@ -7,11 +7,12 @@ import { z } from "zod";
 import { getDb } from "@/db/client";
 import { suppliers } from "@/db/schema";
 import type { ActionResult } from "@/components/action-form";
+import { netFromGross } from "@/domain/decimal";
 import { STONE_CATEGORIES } from "@/domain/pricing";
 import { parseStoneDescription } from "@/domain/text";
 import { todayIso } from "@/domain/workflow";
 import { assertPermission } from "@/server/auth/dal";
-import { checkbox, formObject, optDate, optDecimal, optText, optUuid, parseForm, reqDecimal, runAction } from "@/server/forms";
+import { checkbox, formObject, optDate, optDecimal, optText, optUuid, parseForm, reqDecimal, runAction, optVatRate } from "@/server/forms";
 import { fxRateOn } from "@/server/market/service";
 import {
   addStoneToPurchase,
@@ -189,7 +190,7 @@ const saleSchema = z.object({
   saleDate: optDate,
   revenueNet: optDecimal,
   revenueGross: optDecimal,
-  vatRate: optDecimal.transform((v) => v ?? "0.23"),
+  vatRate: optVatRate,
   settlementCode: optText,
   invoiceNo: optText,
 });
@@ -200,7 +201,7 @@ export async function sellStoneAction(stoneId: string, _: ActionResult, fd: Form
     const p = parseForm(saleSchema, fd);
     if ("error" in p) return p;
     const { revenueGross, ...d } = p.data;
-    const revenueNet = d.revenueNet ?? (revenueGross ? (Number(revenueGross) / (1 + Number(d.vatRate))).toFixed(2) : null);
+    const revenueNet = d.revenueNet ?? netFromGross(revenueGross, d.vatRate);
     if (!revenueNet) return { error: "Podaj przychód netto albo brutto." };
     const { db } = await getDb();
     await sellStone(db, user.id, stoneId, { ...d, saleDate: d.saleDate ?? todayIso(), revenueNet });

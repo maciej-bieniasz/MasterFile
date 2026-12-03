@@ -11,6 +11,7 @@ import { can } from "@/server/auth/policy";
 import { pnl, REVENUE_STREAMS, type Stream } from "@/server/finance";
 import { fileResponse, toCsv, toXlsx, type Col, type Sheet } from "@/server/export";
 import { currentStages } from "@/server/orders";
+import { sum } from "@/domain/decimal";
 
 const MONTHS = ["sty", "lut", "mar", "kwi", "maj", "cze", "lip", "sie", "wrz", "paź", "lis", "gru"];
 
@@ -178,7 +179,7 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/eksport/[typ
       const line = (label: string, get: (m: (typeof months)[number]) => string) => ({
         label,
         ...Object.fromEntries(months.map((m) => [`m${m.month}`, get(m)])),
-        total: months.reduce((a, m) => a + Number(get(m)), 0).toFixed(2),
+        total: sum(...months.map(get)).toFixed(2),
       });
       const streams = Object.keys(REVENUE_STREAMS) as Stream[];
       const cats = [...new Set(months.flatMap((m) => Object.keys(m.fixed)))];

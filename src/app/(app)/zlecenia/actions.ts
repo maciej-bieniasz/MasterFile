@@ -10,7 +10,7 @@ import type { ActionResult } from "@/components/action-form";
 import { COST_LINE_TYPES } from "@/domain/pricing";
 import { assertPermission } from "@/server/auth/dal";
 import { can } from "@/server/auth/policy";
-import { checkbox, optDate, optDecimal, optText, optUuid, parseForm, reqDecimal, runAction } from "@/server/forms";
+import { checkbox, optDate, optDecimal, optText, optUuid, parseForm, reqDecimal, runAction, optVatRate } from "@/server/forms";
 import { fxRateOn } from "@/server/market/service";
 import {
   addCostLine,
@@ -27,6 +27,7 @@ import {
 } from "@/server/orders";
 import { audit } from "@/server/audit";
 import { dictionaryOptions } from "@/server/common";
+import { netFromGross } from "@/domain/decimal";
 
 const SPEC_KEYS = ["setting", "prongs", "size", "referenceImage", "engraving", "comments"] as const;
 
@@ -59,7 +60,7 @@ const orderSchema = z.object({
   clientSuppliedMetal: checkbox,
   revenueNet: optDecimal,
   revenueGross: optDecimal,
-  vatRate: optDecimal.transform((v) => v ?? "0.23"),
+  vatRate: optVatRate,
   invoiceNumbers: optText,
   completedAt: optDate,
   reviewStatus: optText,
@@ -72,7 +73,7 @@ function toInput(d: z.output<typeof orderSchema>, finance: boolean) {
   const spec = Object.fromEntries(SPEC_KEYS.map((k) => [k, d[`spec_${k}`]]));
   // Przychód: netto albo brutto (przeliczane po VAT zlecenia).
   let revenueNet = d.revenueNet;
-  if (!revenueNet && d.revenueGross) revenueNet = (Number(d.revenueGross) / (1 + Number(d.vatRate))).toFixed(2);
+  if (!revenueNet && d.revenueGross) revenueNet = netFromGross(d.revenueGross, d.vatRate);
   const base = {
     clientId: d.clientId,
     referenceNo: d.referenceNo,
